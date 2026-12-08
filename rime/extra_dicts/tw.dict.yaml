@@ -1,0 +1,136 @@
+# Rime dictionary
+# encoding: utf-8
+---
+name: extra_dicts/tw
+version: "2026-12-06"
+sort: by_weight
+...
+捷运	jie yun	50
+机车	ji che	50
+计程车	ji cheng che	50
+便当	bian dang	50
+高铁	gao tie	50
+软体	ruan ti	50
+网路	wang lu	50
+影片	ying pian	50
+讯息	xun xi	50
+品质	pin zhi	50
+资讯	zi xun	50
+程式	cheng shi	50
+伺服器	ci fu qi	50
+滑鼠	hua shu	50
+萤幕	ying mu	50
+硬碟	ying die	50
+记忆体	ji yi ti	50
+部落格	bu luo ge	50
+脸书	lian shu	50
+宅配	zhai pei	50
+超商	chao shang	50
+悠游卡	you you ka	50
+健保	jian bao	50
+国语	guo yu	50
+注音	zhu yin	50
+垃圾车	la ji che	50
+夜市	ye shi	50
+台铁	tai tie	50
+自强号	zi qiang hao	50
+莒光号	ju guang hao	50
+区间车	qu jian che	50
+太鲁阁号	tai lu ge hao	50
+普悠玛	pu you ma	50
+台北车站	tai bei che zhan	50
+西门町	xi men ting	50
+信义区	xin yi qu	50
+士林夜市	shi lin ye shi	50
+饶河夜市	rao he ye shi	50
+逢甲夜市	feng jia ye shi	50
+六合夜市	liu he ye shi	50
+盐酥鸡	yan su ji	50
+卤肉饭	lu rou fan	50
+牛肉面	niu rou mian	50
+珍珠奶茶	zhen zhu nai cha	50
+波霸奶茶	bo ba nai cha	50
+鸡排	ji pai	50
+大肠包小肠	da chang bao xiao chang	50
+蚵仔煎	e zai jian	50
+肉圆	rou yuan	50
+臭豆腐	chou dou fu	50
+刨冰	bao bing	50
+豆花	dou hua	50
+爱玉冰	ai yu bing	50
+铁蛋	tie dan	50
+太阳饼	tai yang bing	50
+凤梨酥	feng li su	50
+伴手礼	ban shou li	50
+宅急便	zhai ji bian	50
+店到店	dian dao dian	50
+统一发票	tong yi fa piao	50
+健保卡	jian bao ka	50
+户口名簿	hu kou ming bu	50
+户政事务所	hu zheng shi wu suo	50
+里长	li zhang	50
+国中	guo zhong	50
+高中	gao zhong	50
+国小	guo xiao	50
+研究所	yan jiu suo	50
+学测	xue ce	50
+指考	zhi kao	50
+统测	tong ce	50
+专案	zhuan an	50
+简报	jian bao	50
+投影片	tou ying pian	50
+资料库	zi liao ku	50
+作业系统	zuo ye xi tong	50
+视窗	shi chuang	50
+列印	lie yin	50
+影印	ying yin	50
+传真	chuan zhen	50
+网咖	wang ka	50
+电玩	dian wan	50
+手游	shou you	50
+实况	shi kuang	50
+实况主	shi kuang zhu	50
+直播主	zhi bo zhu	50
+网红	wang hong	50
+业配	ye pei	50
+开箱	kai xiang	50
+懒人包	lan ren bao	50
+傻眼	sha yan	50
+无言	wu yan	50
+超扯	chao che	50
+太狂	tai kuang	50
+母汤	mu tang	50
+玻璃心	bo li xin	50
+工具人	gong ju ren	50
+闺蜜	gui mi	50
+暖男	nuan nan	50
+小鲜肉	xiao xian rou	50
+欧巴桑	ou ba sang	50
+阿嬷	a ma	50
+阿公	a gong	50
+老板娘	lao ban niang	50
+头家	tou jia	50
+头家娘	tou jia niang	50
+上班族	shang ban zu	50
+小资族	xiao zi zu	50
+月光族	yue guang zu	50
+百货公司	bai huo gong si	50
+周年庆	zhou nian qing	50
+专柜	zhuan gui	50
+买一送一	mai yi song yi	50
+新台币	xin tai bi	50
+悠游付	you you fu	50
+行动支付	xing dong zhi fu	50
+行动电源	xing dong dian yuan	50
+随身碟	sui shen die	50
+光碟	guang die	50
+雷射	lei she	50
+数位	shu wei	50
+数位相片	shu wei xiang pian	50
+解析度	jie xi du	50
+频宽	pin kuan	50
+流量	liu liang	50
+备份	bei fen	50
+复原	fu yuan	50
+更新档	geng xin dang	50
+安装档	an zhuang dang	50

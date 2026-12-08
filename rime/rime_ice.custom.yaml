@@ -1,0 +1,35 @@
+patch:
+  "switches/@0/reset": 0          # 每次都从中文模式开始，防止卡在 Ａ
+  translator/dictionary: rime_ice_plus
+  translator/user_dict: rime_ice
+  translator/prism: rime_ice_plus
+  grammar:
+    language: wanxiang-lts-zh-hans
+    collocation_max_length: 6
+    collocation_min_length: 2
+    collocation_penalty: -14
+    non_collocation_penalty: -6
+    weak_collocation_penalty: -100
+    rear_penalty: -18
+  translator/max_homophones: 8
+  # >>> rime-cli schema >>>
+  traditionalize/opencc_config: s2twp.json
+  "switches/@2/reset": 0
+  translator/contextual_suggestions: true
+  translator/enable_correction: true
+  translator/core_word_length: 4
+  translator/max_word_length: 7
+  "speller/algebra/+":
+    - "derive/([qjx])ia$/$1ai/correction"
+    - "derive/([wrtypsdfghklzcbnm])an$/$1na/correction"
+    - "derive/([wrpsdfghklzcbnm])en$/$1ne/correction"
+    - "derive/([qypjlxbnm])in$/$1ni/correction"
+    - "derive/([qrtysdghjklzxc])un$/$1nu/correction"
+    - "derive/([qtpdjlxbnm])ian$/$1ain/correction"
+    - "fuzz/ang$/an/"
+    - "fuzz/an$/ang/"
+    - "fuzz/eng$/en/"
+    - "fuzz/en$/eng/"
+    - "fuzz/in$/ing/"
+    - "fuzz/ing$/in/"
+  # <<< rime-cli schema <<<

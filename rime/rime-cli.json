@@ -1,0 +1,31 @@
+{
+  "no_inline": [],
+  "dicts": {
+    "yue_hk": true,
+    "tw": true,
+    "moegirl": true,
+    "acg": true
+  },
+  "dict_weights": {
+    "yue_hk": 50,
+    "tw": 50,
+    "moegirl": 5,
+    "acg": 5
+  },
+  "trad_standard": "twp",
+  "trad_default": "simp",
+  "page_size": 6,
+  "tuning": {
+    "contextual_suggestions": true,
+    "enable_correction": true,
+    "extra_typo_rules": true,
+    "word_length_guard": true,
+    "fuzzy": {
+      "nasal": true,
+      "retroflex": false,
+      "nl": false,
+      "fh": false,
+      "iang_uang": false
+    }
+  }
+}

@@ -1,0 +1,384 @@
+# Rime dictionary
+# encoding: utf-8
+---
+name: extra_dicts/yue_hk
+version: "2026-12-06"
+sort: by_weight
+...
+嘅	ge	20
+嘅	kai	20
+咗	zuo	20
+冇	mao	20
+啲	di	20
+喺	xi	20
+喺	hai	20
+嘢	ye	20
+佢	qu	20
+哋	di	20
+嚟	li	20
+睇	di	20
+攞	luo	20
+揾	wen	20
+搵	wen	20
+冚	kan	20
+噉	gan	20
+咩	mie	20
+乜	mie	20
+唔	wu	20
+咁	gan	20
+啱	an	20
+嗰	ge	20
+嗰	guo	20
+嘞	lei	20
+喇	la	20
+咯	lo	20
+咯	luo	20
+啩	gua	20
+嘛	ma	20
+靓	liang	20
+靓	jing	20
+俾	bi	20
+俾	bei	20
+畀	bi	20
+攰	gui	20
+瞓	fen	20
+掟	ding	20
+氹	dang	20
+孖	ma	20
+孖	zi	20
+冧	lin	20
+嬲	niao	20
+躀	guan	20
+邨	cun	20
+劏	tang	20
+咪	mi	20
+唔该	wu gai	50
+多谢	duo xie	50
+埋单	mai dan	50
+饮茶	yin cha	50
+返工	fan gong	50
+收工	shou gong	50
+落雨	luo yu	50
+点解	dian jie	50
+乜嘢	mie ye	50
+边度	bian du	50
+几多	ji duo	50
+冇问题	mao wen ti	50
+系咪	xi mi	50
+唔好	wu hao	50
+好彩	hao cai	50
+搞掂	gao dian	50
+拍拖	pai tuo	50
+睇戏	di xi	50
+食饭	shi fan	50
+出街	chu jie	50
+靓仔	liang zai	50
+靓女	liang nv	50
+老细	lao xi	50
+师奶	shi nai	50
+执笠	zhi li	50
+八卦	ba gua	50
+冇所谓	mao suo wei	50
+咁样	gan yang	50
+啱啱	an an	50
+嗰度	guo du	50
+呢度	ne du	50
+点样	dian yang	50
+边个	bian ge	50
+唔使	wu shi	50
+唔系	wu xi	50
+唔知	wu zhi	50
+唔识	wu shi	50
+唔错	wu cuo	50
+冇事	mao shi	50
+冇错	mao cuo	50
+冇得顶	mao de ding	50
+好嘢	hao ye	50
+食晏	shi yan	50
+饮胜	yin sheng	50
+行街	hang jie	50
+倾偈	qing ji	50
+吹水	chui shui	50
+讲笑	jiang xiao	50
+睇波	di bo	50
+睇书	di shu	50
+睇医生	di yi sheng	50
+睇嚟	di li	50
+睇下	di xia	50
+搵工	wen gong	50
+搵食	wen shi	50
+搵钱	wen qian	50
+攞景	luo jing	50
+攞命	luo ming	50
+佢哋	qu di	50
+我哋	wo di	50
+你哋	ni di	50
+人哋	ren di	50
+呢个	ne ge	50
+嗰个	guo ge	50
+呢啲	ne di	50
+嗰啲	guo di	50
+边间	bian jian	50
+点算	dian suan	50
+点知	dian zhi	50
+点睇	dian di	50
+好似	hao si	50
+系吖	xi a	50
+系呀	xi ya	50
+系唔系	xi wu xi	50
+唔制	wu zhi	50
+唔单止	wu dan zhi	50
+少少	shao shao	50
+麻麻地	ma ma di	50
+是但	shi dan	50
+求其	qiu qi	50
+醒目	xing mu	50
+威水	wei shui	50
+抵死	di si	50
+抵买	di mai	50
+平靓正	ping liang zheng	50
+湿碎	shi sui	50
+大镬	da huo	50
+搞错	gao cuo	50
+搞搞震	gao gao zhen	50
+得闲	de xian	50
+唔得闲	wu de xian	50
+好鬼	hao gui	50
+鬼马	gui ma	50
+古灵精怪	gu ling jing guai	50
+痴线	chi xian	50
+发神经	fa shen jing	50
+讲真	jiang zhen	50
+吹胀	chui zhang	50
+顶唔顺	ding wu shun	50
+死火	si huo	50
+收皮	shou pi	50
+收声	shou sheng	50
+行开	hang kai	50
+走先	zou xian	50
+返屋企	fan wu qi	50
+屋企	wu qi	50
+屋企人	wu qi ren	50
+老豆	lao dou	50
+老母	lao mu	50
+细路	xi lu	50
+细路哥	xi lu ge	50
+阿婆	a po	50
+阿伯	a bo	50
+阿叔	a shu	50
+阿婶	a shen	50
+阿哥	a ge	50
+阿姐	a jie	50
+细佬	xi lao	50
+细妹	xi mei	50
+契爷	qi ye	50
+契妈	qi ma	50
+契仔	qi zai	50
+契女	qi nv	50
+街坊	jie fang	50
+隔离	ge li	50
+隔篱	ge li	50
+隔篱屋	ge li wu	50
+上昼	shang zhou	50
+下昼	xia zhou	50
+晏昼	yan zhou	50
+今晚	jin wan	50
+听日	ting ri	50
+琴日	qin ri	50
+前日	qian ri	50
+后日	hou ri	50
+阵间	zhen jian	50
+一阵	yi zhen	50
+一齐	yi qi	50
+大家姐	da jia jie	50
+大佬	da lao	50
+话事	hua shi	50
+话晒	hua shai	50
+唔怪得	wu guai de	50
+怪唔知	guai wu zhi	50
+真系	zhen xi	50
+好难	hao nan	50
+好正	hao zheng	50
+好靓	hao liang	50
+好食	hao shi	50
+好饮	hao yin	50
+好睇	hao di	50
+好听	hao ting	50
+好笑	hao xiao	50
+好嬲	hao niao	50
+唔开心	wu kai xin	50
+唔紧要	wu jin yao	50
+冇晒	mao shai	50
+冇用	mao yong	50
+冇嘢	mao ye	50
+冇钱	mao qian	50
+冇时间	mao shi jian	50
+冇办法	mao ban fa	50
+有冇	you mao	50
+系咩	xi mie	50
+做咩	zuo mie	50
+食咗	shi zuo	50
+做咗	zuo zuo	50
+买咗	mai zuo	50
+去咗	qu zuo	50
+返咗	fan zuo	50
+睇咗	di zuo	50
+听咗	ting zuo	50
+嚟咗	li zuo	50
+走咗	zou zuo	50
+瞓觉	fen jue	50
+瞓醒	fen xing	50
+起身	qi shen	50
+冲凉	chong liang	50
+刷牙	shua ya	50
+洗面	xi mian	50
+着衫	zhuo shan	50
+除衫	chu shan	50
+着鞋	zhuo xie	50
+拎住	lin zhu	50
+攞住	luo zhu	50
+放低	fang di	50
+执嘢	zhi ye	50
+执屋	zhi wu	50
+扫地	sao di	50
+抹地	mo di	50
+洗碗	xi wan	50
+煮饭	zhu fan	50
+煲汤	bao tang	50
+斩料	zhan liao	50
+加餸	jia song	50
+食宵夜	shi xiao ye	50
+宵夜	xiao ye	50
+行山	xing shan	50
+游水	you shui	50
+打波	da bo	50
+踩单车	cai dan che	50
+坐车	zuo che	50
+搭车	da che	50
+落车	luo che	50
+上车	shang che	50
+转车	zhuan che	50
+塞车	sai che	50
+赶时间	gan shi jian	50
+迟到	chi dao	50
+早退	zao tui	50
+的士	di shi	50
+巴士	ba shi	50
+士多	shi duo	50
+雪糕	xue gao	50
+菲林	fei lin	50
+波鞋	bo xie	50
+写字楼	xie zi lou	50
+屋邨	wu cun	50
+港铁	gang tie	50
+八达通	ba da tong	50
+茶餐厅	cha can ting	50
+差馆	chai guan	50
+打工仔	da gong zai	50
+按揭	an jie	50
+物业	wu ye	50
+楼盘	lou pan	50
+劏房	tang fang	50
+公屋	gong wu	50
+居屋	ju wu	50
+冻柠茶	dong ning cha	50
+冻奶茶	dong nai cha	50
+丝袜奶茶	si wa nai cha	50
+鸳鸯	yuan yang	50
+菠萝油	bo luo you	50
+菠萝包	bo luo bao	50
+蛋挞	dan ta	50
+叉烧饭	cha shao fan	50
+烧鹅	shao e	50
+云吞面	yun tun mian	50
+牛腩面	niu nan mian	50
+车仔面	che zai mian	50
+大排档	da pai dang	50
+早茶	zao cha	50
+点心纸	dian xin zhi	50
+叮叮车	ding ding che	50
+天星小轮	tian xing xiao lun	50
+小巴	xiao ba	50
+红隧	hong sui	50
+东隧	dong sui	50
+西隧	xi sui	50
+狮子山	shi zi shan	50
+维港	wei gang	50
+旺角	wang jiao	50
+尖沙咀	jian sha ju	50
+铜锣湾	tong luo wan	50
+中环	zhong huan	50
+金钟	jin zhong	50
+湾仔	wan zai	50
+深水埗	shen shui bu	50
+油麻地	you ma di	50
+佐敦	zuo dun	50
+荃湾	quan wan	50
+沙田	sha tian	50
+屯门	tun men	50
+元朗	yuan lang	50
+大埔	da bu	50
+将军澳	jiang jun ao	50
+东涌	dong yong	50
+赤鱲角	chi lie jiao	50
+启德	qi de	50
+公仔面	gong zai mian	50
+即食面	ji shi mian	50
+私楼	si lou	50
+豪宅	hao zhai	50
+冷气机	leng qi ji	50
+雪柜	xue gui	50
+看更	kan geng	50
+管理费	guan li fei	50
+差饷	chai xiang	50
+印花税	yin hua shui	50
+强积金	qiang ji jin	50
+回乡证	hui xiang zheng	50
+特区护照	te qu hu zhao	50
+入境处	ru jing chu	50
+警署	jing shu	50
+白车	bai che	50
+急症室	ji zheng shi	50
+街市	jie shi	50
+烧味	shao wei	50
+打边炉	da bian lu	50
+盆菜	pen cai	50
+糖水	tang shui	50
+凉茶	liang cha	50
+廿四味	nian si wei	50
+龟苓膏	gui ling gao	50
+双皮奶	shuang pi nai	50
+杨枝甘露	yang zhi gan lu	50
+鸡蛋仔	ji dan zai	50
+咖喱鱼蛋	ga li yu dan	50
+碗仔翅	wan zai chi	50
+猪肠粉	zhu chang fen	50
+煲仔饭	bao zai fan	50
+干炒牛河	gan chao niu he	50
+艇仔粥	ting zai zhou	50
+及第粥	ji di zhou	50
+老火汤	lao huo tang	50
+例汤	li tang	50
+伙计	huo ji	50
+埋位	mai wei	50
+搭台	da tai	50
+堂食	tang shi	50
+外卖	wai mai	50
+港币	gang bi	50
+银纸	yin zhi	50
+散纸	san zhi	50
+提款机	ti kuan ji	50
+过数	guo shu	50
+转数快	zhuan shu kuai	50
+街坊价	jie fang jia	50
+行货	hang huo	50
+水货	shui huo	50
+正货	zheng huo	50
+翻版	fan ban	50
+补习社	bu xi she	50
+名校	ming xiao	50
+幼稚园	you zhi yuan	50
+中六	zhong liu	50
+会考	hui kao	50
+文凭试	wen ping shi	50
+大专	da zhuan	50

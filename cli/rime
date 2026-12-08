@@ -1,0 +1,1110 @@
+#!/usr/bin/env python3
+"""管理 Squirrel/Rime 配置、词库与权重、纠错模糊音、同步与现代 TUI 的命令行工具。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Callable
+
+RIME_DIR = Path.home() / "Library" / "Rime"
+CUSTOM_YAML = RIME_DIR / "squirrel.custom.yaml"
+CUSTOM_BACKUP_YAML = RIME_DIR / "squirrel.custom.yaml.bak"
+DEFAULT_YAML = RIME_DIR / "default.yaml"
+DEFAULT_CUSTOM_YAML = RIME_DIR / "default.custom.yaml"
+DEFAULT_CUSTOM_BACKUP = RIME_DIR / "default.custom.yaml.bak"
+SCHEMA_CUSTOM_YAML = RIME_DIR / "rime_ice.custom.yaml"
+SCHEMA_CUSTOM_BACKUP = RIME_DIR / "rime_ice.custom.yaml.bak"
+PLUS_DICT_YAML = RIME_DIR / "rime_ice_plus.dict.yaml"
+EXTRA_DICTS_DIR = RIME_DIR / "extra_dicts"
+STATE_JSON = RIME_DIR / "rime-cli.json"
+SQUIRREL_BIN = "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
+
+TUI_DIR = Path.home() / ".local" / "share" / "rime-tui"
+TUI_PYTHON = TUI_DIR / ".venv" / "bin" / "python"
+TUI_APP = TUI_DIR / "app.py"
+SYNC_HOST_FILE = TUI_DIR / "sync_host"
+
+APP_START_MARKER = "  # >>> rime-cli app_options >>>"
+APP_END_MARKER = "  # <<< rime-cli app_options <<<"
+SCHEMA_START_MARKER = "  # >>> rime-cli schema >>>"
+SCHEMA_END_MARKER = "  # <<< rime-cli schema <<<"
+
+CHROMIUM_BROWSER_IDS = {
+    "com.google.Chrome",
+    "com.microsoft.edgemac",
+    "company.thebrowser.Browser",
+    "com.brave.Browser",
+    "com.vivaldi.Vivaldi",
+}
+
+BORDER_HEIGHT_RE = re.compile(r"^(\s*(?:style/)?border_height:\s*)(-?\d+)", re.MULTILINE)
+PAGE_SIZE_RE = re.compile(r"^(\s*menu/page_size:\s*)(\d+)", re.MULTILINE)
+
+DICT_ORDER = ["yue_hk", "tw", "moegirl", "acg"]
+DICT_LABELS = {
+    "yue_hk": "粤语港式",
+    "tw": "台湾用语",
+    "moegirl": "萌娘百科",
+    "acg": "动画游戏音乐影视",
+}
+DICT_DEFAULT_WEIGHTS = {
+    "yue_hk": 50,
+    "tw": 50,
+    "moegirl": 5,
+    "acg": 5,
+}
+WEIGHT_PRESETS = [1, 5, 10, 20, 50, 100]
+
+TRAD_STANDARDS = {
+    "twp": ("s2twp.json", "台湾+词汇"),
+    "tw": ("s2tw.json", "台湾字形"),
+    "hk": ("s2hk.json", "香港繁体"),
+    "std": ("s2t.json", "通用繁体"),
+}
+TRAD_STANDARD_ORDER = ["twp", "tw", "hk", "std"]
+
+TRAD_DEFAULT_LABELS = {
+    "simp": "简体",
+    "trad": "繁体",
+    "last": "记住上次",
+}
+
+BASE_IMPORT_TABLES = [
+    "rime_ice",
+    "cn_dicts/8105",
+    "cn_dicts/base",
+    "cn_dicts/ext",
+    "cn_dicts/tencent",
+    "cn_dicts/others",
+]
+
+EXTRA_TYPO_ALGEBRA = [
+    "derive/([qjx])ia$/$1ai/correction",
+    "derive/([wrtypsdfghklzcbnm])an$/$1na/correction",
+    "derive/([wrpsdfghklzcbnm])en$/$1ne/correction",
+    "derive/([qypjlxbnm])in$/$1ni/correction",
+    "derive/([qrtysdghjklzxc])un$/$1nu/correction",
+    "derive/([qtpdjlxbnm])ian$/$1ain/correction",
+]
+
+FUZZY_ORDER = ["nasal", "retroflex", "nl", "fh", "iang_uang"]
+FUZZY_META: dict[str, tuple[str, list[str]]] = {
+    "nasal": (
+        "前后鼻音 (an↔ang / en↔eng / in↔ing)",
+        [
+            "fuzz/ang$/an/",
+            "fuzz/an$/ang/",
+            "fuzz/eng$/en/",
+            "fuzz/en$/eng/",
+            "fuzz/in$/ing/",
+            "fuzz/ing$/in/",
+        ],
+    ),
+    "retroflex": (
+        "平翘舌 (zh/ch/sh ↔ z/c/s)",
+        [
+            "fuzz/^([zcs])h/$1/",
+            "fuzz/^([zcs])([^h])/$1h$2/",
+        ],
+    ),
+    "nl": (
+        "声母 n ↔ l",
+        [
+            "fuzz/^l/n/",
+            "fuzz/^n/l/",
+        ],
+    ),
+    "fh": (
+        "声母 f ↔ h",
+        [
+            "fuzz/^f/h/",
+            "fuzz/^h/f/",
+        ],
+    ),
+    "iang_uang": (
+        "韵母 ian↔iang / uan↔uang",
+        [
+            "fuzz/ian$/iang/",
+            "fuzz/iang$/ian/",
+            "fuzz/uan$/uang/",
+            "fuzz/uang$/uan/",
+        ],
+    ),
+}
+
+
+def default_state() -> dict:
+    return {
+        "no_inline": [],
+        "dicts": {
+            "yue_hk": True,
+            "tw": True,
+            "moegirl": True,
+            "acg": True,
+        },
+        "dict_weights": dict(DICT_DEFAULT_WEIGHTS),
+        "trad_standard": "twp",
+        "trad_default": "simp",
+        "page_size": 6,
+        "tuning": {
+            "contextual_suggestions": True,
+            "enable_correction": True,
+            "extra_typo_rules": True,
+            "word_length_guard": True,
+            "fuzzy": {
+                "nasal": True,
+                "retroflex": False,
+                "nl": False,
+                "fh": False,
+                "iang_uang": False,
+            },
+        },
+    }
+
+
+def has_save_traditionalization() -> bool:
+    if not DEFAULT_YAML.exists():
+        return False
+    text = DEFAULT_YAML.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"^\s*save_options:\s*\n((?:\s*-\s*\S+.*\n)+)", text, re.MULTILINE)
+    if not m:
+        return False
+    return bool(re.search(r"^\s*-\s*traditionalization\b", m.group(1), re.MULTILINE))
+
+
+def load_state() -> dict:
+    base = default_state()
+    if not STATE_JSON.exists():
+        return base
+    try:
+        raw = json.loads(STATE_JSON.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return base
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"读取 {STATE_JSON} 失败: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    items = raw.get("no_inline", [])
+    if isinstance(items, list):
+        seen = set()
+        deduped = []
+        for item in items:
+            if isinstance(item, str) and item and item not in seen:
+                seen.add(item)
+                deduped.append(item)
+        base["no_inline"] = deduped
+
+    raw_dicts = raw.get("dicts", {})
+    if isinstance(raw_dicts, dict):
+        for k in DICT_ORDER:
+            if k in raw_dicts and isinstance(raw_dicts[k], bool):
+                base["dicts"][k] = raw_dicts[k]
+
+    raw_weights = raw.get("dict_weights", {})
+    if isinstance(raw_weights, dict):
+        for k in DICT_ORDER:
+            v = raw_weights.get(k)
+            if isinstance(v, int) and 1 <= v <= 1000:
+                base["dict_weights"][k] = v
+
+    ts = raw.get("trad_standard")
+    if ts in TRAD_STANDARDS:
+        base["trad_standard"] = ts
+
+    td = raw.get("trad_default")
+    allowed_td = {"simp", "trad", "last"} if has_save_traditionalization() else {"simp", "trad"}
+    if td in allowed_td:
+        base["trad_default"] = td
+
+    ps = raw.get("page_size")
+    if isinstance(ps, int) and 4 <= ps <= 9:
+        base["page_size"] = ps
+
+    raw_tuning = raw.get("tuning", {})
+    if isinstance(raw_tuning, dict):
+        for k in ("contextual_suggestions", "enable_correction", "extra_typo_rules", "word_length_guard"):
+            if isinstance(raw_tuning.get(k), bool):
+                base["tuning"][k] = raw_tuning[k]
+        raw_fuzzy = raw_tuning.get("fuzzy", {})
+        if isinstance(raw_fuzzy, dict):
+            for fk in FUZZY_ORDER:
+                if isinstance(raw_fuzzy.get(fk), bool):
+                    base["tuning"]["fuzzy"][fk] = raw_fuzzy[fk]
+
+    return base
+
+
+def write_atomic(target: Path, content: str, backup: Path | None = None) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if backup is not None and target.exists():
+        shutil.copy2(target, backup)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        if target.exists():
+            shutil.copymode(target, tmp_name)
+        else:
+            os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, target)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def ensure_newer_than_build(src_path: Path, build_rel_name: str) -> None:
+    build_path = RIME_DIR / "build" / build_rel_name
+    if src_path.exists() and build_path.exists():
+        if int(src_path.stat().st_mtime) <= int(build_path.stat().st_mtime):
+            time.sleep(1.05)
+            os.utime(src_path, None)
+
+
+def save_state(state: dict) -> None:
+    write_atomic(STATE_JSON, json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+
+
+def update_dict_weight(dict_key: str, weight: int) -> int:
+    path = EXTRA_DICTS_DIR / f"{dict_key}.dict.yaml"
+    if not path.exists():
+        return 0
+    single_char_weight = max(1, min(weight // 2, 20)) if dict_key == "yue_hk" else weight
+    out_lines: list[str] = []
+    in_body = False
+    count = 0
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if not in_body:
+            out_lines.append(raw)
+            if raw.strip() == "...":
+                in_body = True
+            continue
+        if not raw.strip() or raw.startswith("#"):
+            out_lines.append(raw)
+            continue
+        cols = raw.split("\t")
+        if len(cols) >= 2:
+            w = single_char_weight if (dict_key == "yue_hk" and len(cols[0]) == 1) else weight
+            out_lines.append(f"{cols[0]}\t{cols[1]}\t{w}")
+            count += 1
+        else:
+            out_lines.append(raw)
+    write_atomic(path, "\n".join(out_lines) + "\n")
+    ensure_newer_than_build(path, "rime_ice_plus.table.bin")
+    return count
+
+
+def sync_all_dict_weights(state: dict) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for key in DICT_ORDER:
+        w = state["dict_weights"].get(key, DICT_DEFAULT_WEIGHTS[key])
+        counts[key] = update_dict_weight(key, w)
+    return counts
+
+
+def write_plus_dict(state: dict) -> None:
+    lines = [
+        "# Rime dictionary",
+        "# encoding: utf-8",
+        "# 由 ~/.local/bin/rime 生成，请用 rime tui / rime dict 修改",
+        "---",
+        "name: rime_ice_plus",
+        'version: "2026-12-06"',
+        "sort: by_weight",
+        "import_tables:",
+    ]
+    for tbl in BASE_IMPORT_TABLES:
+        lines.append(f"  - {tbl}")
+    for key in DICT_ORDER:
+        if state["dicts"].get(key, True):
+            lines.append(f"  - extra_dicts/{key}")
+    lines.append("...")
+    write_atomic(PLUS_DICT_YAML, "\n".join(lines) + "\n")
+    ensure_newer_than_build(PLUS_DICT_YAML, "rime_ice_plus.table.bin")
+
+
+def build_algebra_rules(state: dict) -> list[str]:
+    tuning = state["tuning"]
+    rules: list[str] = []
+    if tuning.get("extra_typo_rules", False):
+        rules.extend(EXTRA_TYPO_ALGEBRA)
+    fuzzy = tuning.get("fuzzy", {})
+    for fk in FUZZY_ORDER:
+        if fuzzy.get(fk, False):
+            rules.extend(FUZZY_META[fk][1])
+    return rules
+
+
+def write_schema_block(state: dict) -> None:
+    if not SCHEMA_CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {SCHEMA_CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+    text = SCHEMA_CUSTOM_YAML.read_text(encoding="utf-8")
+    opencc_cfg = TRAD_STANDARDS[state["trad_standard"]][0]
+    tuning = state["tuning"]
+
+    block_lines = [
+        SCHEMA_START_MARKER,
+        f"  traditionalize/opencc_config: {opencc_cfg}",
+    ]
+    if state["trad_default"] == "simp":
+        block_lines.append('  "switches/@2/reset": 0')
+    elif state["trad_default"] == "trad":
+        block_lines.append('  "switches/@2/reset": 1')
+
+    cs = "true" if tuning.get("contextual_suggestions", True) else "false"
+    ec = "true" if tuning.get("enable_correction", True) else "false"
+    block_lines.append(f"  translator/contextual_suggestions: {cs}")
+    block_lines.append(f"  translator/enable_correction: {ec}")
+    if tuning.get("word_length_guard", True):
+        block_lines.append("  translator/core_word_length: 4")
+        block_lines.append("  translator/max_word_length: 7")
+
+    algebra_rules = build_algebra_rules(state)
+    if algebra_rules:
+        block_lines.append('  "speller/algebra/+":')
+        for rule in algebra_rules:
+            block_lines.append(f'    - "{rule}"')
+
+    block_lines.append(SCHEMA_END_MARKER)
+    new_block = "\n".join(block_lines)
+
+    pattern = re.compile(
+        rf"^{re.escape(SCHEMA_START_MARKER)}\n.*?^{re.escape(SCHEMA_END_MARKER)}",
+        re.MULTILINE | re.DOTALL,
+    )
+    if pattern.search(text):
+        updated = pattern.sub(lambda _: new_block, text, count=1)
+    else:
+        sep = "" if text.endswith("\n") else "\n"
+        updated = text + sep + new_block + "\n"
+
+    write_atomic(SCHEMA_CUSTOM_YAML, updated, backup=SCHEMA_CUSTOM_BACKUP)
+    ensure_newer_than_build(SCHEMA_CUSTOM_YAML, "rime_ice.schema.yaml")
+
+
+def write_page_size(state: dict) -> None:
+    if not DEFAULT_CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {DEFAULT_CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+    ps = state["page_size"]
+    if not (4 <= ps <= 9):
+        print(f"每页候选数必须在 4 到 9 之间，收到: {ps}", file=sys.stderr)
+        sys.exit(1)
+    text = DEFAULT_CUSTOM_YAML.read_text(encoding="utf-8")
+    new_text, count = PAGE_SIZE_RE.subn(rf"\g<1>{ps}", text)
+    if count == 0:
+        sep = "" if text.endswith("\n") else "\n"
+        new_text = text + sep + f"  menu/page_size: {ps}\n"
+    write_atomic(DEFAULT_CUSTOM_YAML, new_text, backup=DEFAULT_CUSTOM_BACKUP)
+    ensure_newer_than_build(DEFAULT_CUSTOM_YAML, "default.yaml")
+
+
+def read_border_heights() -> list[int]:
+    if not CUSTOM_YAML.exists():
+        return []
+    text = CUSTOM_YAML.read_text(encoding="utf-8")
+    return [int(m.group(2)) for m in BORDER_HEIGHT_RE.finditer(text)]
+
+
+def write_border_height(height: int) -> None:
+    if not CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+    text = CUSTOM_YAML.read_text(encoding="utf-8")
+    new_text, count = BORDER_HEIGHT_RE.subn(rf"\g<1>{height}", text)
+    if count != 3:
+        print(
+            f"错误: 期望替换 3 处 border_height，实际命中 {count} 处，已放弃写入。",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    write_atomic(CUSTOM_YAML, new_text, backup=CUSTOM_BACKUP_YAML)
+    ensure_newer_than_build(CUSTOM_YAML, "squirrel.yaml")
+
+
+def resolve_bundle_id(arg: str) -> str | None:
+    if "." in arg and " " not in arg:
+        return arg
+    script = "on run argv\nreturn id of app (item 1 of argv)\nend run"
+    res = subprocess.run(
+        ["osascript", "-e", script, arg],
+        capture_output=True,
+        text=True,
+    )
+    bundle_id = res.stdout.strip()
+    if res.returncode != 0 or not bundle_id:
+        print(f"找不到应用: {arg}", file=sys.stderr)
+        return None
+    return bundle_id
+
+
+def lookup_app_name(bundle_id: str) -> str | None:
+    script = "on run argv\nreturn name of application id (item 1 of argv)\nend run"
+    res = subprocess.run(
+        ["osascript", "-e", script, bundle_id],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0:
+        name = res.stdout.strip()
+        if name:
+            return name
+    return None
+
+
+def discover_all_apps() -> list[tuple[str, str, str]]:
+    """Return list of (bundle_id, app_name, tag) for /Applications/*.app."""
+    apps_dir = Path("/Applications")
+    found: list[tuple[str, str, str]] = []
+    if not apps_dir.exists():
+        return found
+    for entry in sorted(apps_dir.iterdir(), key=lambda p: p.name.lower()):
+        if not (entry.is_dir() and entry.name.endswith(".app")):
+            continue
+        info_plist = entry / "Contents" / "Info.plist"
+        if not info_plist.exists():
+            continue
+        try:
+            with info_plist.open("rb") as f:
+                plist = plistlib.load(f)
+        except Exception:
+            continue
+        bid = plist.get("CFBundleIdentifier")
+        if not isinstance(bid, str) or not bid:
+            continue
+        is_electron = (entry / "Contents" / "Frameworks" / "Electron Framework.framework").is_dir()
+        if bid in CHROMIUM_BROWSER_IDS:
+            tag = "Browser"
+        elif is_electron:
+            tag = "Electron"
+        else:
+            tag = ""
+        found.append((bid, entry.stem, tag))
+    return found
+
+
+def discover_electron_and_chromium_apps() -> list[tuple[str, str]]:
+    return [(bid, name) for bid, name, tag in discover_all_apps() if tag in ("Electron", "Browser")]
+
+
+def sync_app_options_block(no_inline_list: list[str]) -> None:
+    if not CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+    text = CUSTOM_YAML.read_text(encoding="utf-8")
+
+    block_lines = [APP_START_MARKER]
+    for bid in no_inline_list:
+        block_lines.append(f'  "app_options/{bid}":')
+        block_lines.append("    no_inline: true")
+    block_lines.append(APP_END_MARKER)
+    new_block = "\n".join(block_lines)
+
+    pattern = re.compile(
+        rf"^{re.escape(APP_START_MARKER)}\n.*?^{re.escape(APP_END_MARKER)}",
+        re.MULTILINE | re.DOTALL,
+    )
+    if pattern.search(text):
+        updated = pattern.sub(lambda _: new_block, text, count=1)
+    else:
+        sep = "" if text.endswith("\n") else "\n"
+        updated = text + sep + new_block + "\n"
+
+    write_atomic(CUSTOM_YAML, updated, backup=CUSTOM_BACKUP_YAML)
+    ensure_newer_than_build(CUSTOM_YAML, "squirrel.yaml")
+
+
+def deploy(quiet: bool = False) -> tuple[bool, str]:
+    res = subprocess.run([SQUIRREL_BIN, "--reload"], capture_output=True, text=True)
+    if res.returncode != 0:
+        msg = res.stderr.strip() or res.stdout.strip() or f"exit code {res.returncode}"
+        if not quiet:
+            print(f"部署失败: {msg}", file=sys.stderr)
+            sys.exit(res.returncode)
+        return False, msg
+    if not quiet:
+        print("已触发鼠须管重新部署。")
+    return True, "已触发鼠须管重新部署。"
+
+
+def detect_peer_host() -> str | None:
+    env_host = os.environ.get("RIME_SYNC_HOST", "").strip()
+    if env_host:
+        return env_host
+    if SYNC_HOST_FILE.exists():
+        val = SYNC_HOST_FILE.read_text(encoding="utf-8", errors="replace").strip()
+        if val:
+            return val
+    return None
+
+
+def set_peer_host(host: str) -> None:
+    write_atomic(SYNC_HOST_FILE, host.strip() + "\n")
+
+
+def sync_to_peer(peer: str, log_cb: Callable[[str], None] | None = None) -> tuple[bool, str]:
+    def emit(msg: str) -> None:
+        if log_cb:
+            log_cb(msg)
+        else:
+            print(msg)
+
+    emit(f"-> 检查免密连接: ssh {peer}")
+    chk = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", peer, "echo OK"],
+        capture_output=True,
+        text=True,
+    )
+    if chk.returncode != 0 or "OK" not in chk.stdout:
+        err = (chk.stderr or chk.stdout).strip() or f"exit {chk.returncode}"
+        return False, f"无法连接 {peer}: {err}"
+
+    emit(f"-> 同步 ~/Library/Rime/ -> {peer}:Library/Rime/ (不含 userdb / installation.yaml)")
+    r1 = subprocess.run(
+        [
+            "rsync",
+            "-a",
+            "--exclude", "build/",
+            "--exclude", "installation.yaml",
+            "--exclude", "user.yaml",
+            "--exclude", "*.bak",
+            "--exclude", "*.userdb/",
+            f"{RIME_DIR}/",
+            f"{peer}:Library/Rime/",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if r1.returncode != 0:
+        return False, f"rsync Rime 失败: {r1.stderr.strip()}"
+
+    emit(f"-> 同步 rime CLI 与 TUI 脚本 -> {peer}")
+    subprocess.run(["ssh", peer, "mkdir -p ~/.local/bin ~/.local/share/rime-tui"], capture_output=True)
+    r2 = subprocess.run(
+        ["scp", str(Path.home() / ".local" / "bin" / "rime"), f"{peer}:.local/bin/rime"],
+        capture_output=True,
+        text=True,
+    )
+    if r2.returncode != 0:
+        return False, f"scp rime 失败: {r2.stderr.strip()}"
+
+    if TUI_APP.exists():
+        r3 = subprocess.run(
+            ["scp", str(TUI_APP), f"{peer}:.local/share/rime-tui/app.py"],
+            capture_output=True,
+            text=True,
+        )
+        if r3.returncode != 0:
+            return False, f"scp TUI app.py 失败: {r3.stderr.strip()}"
+
+    emit(f"-> 触发 {peer} 鼠须管重新部署")
+    r4 = subprocess.run(
+        ["ssh", peer, 'chmod +x ~/.local/bin/rime && "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel" --reload'],
+        capture_output=True,
+        text=True,
+    )
+    if r4.returncode != 0:
+        return False, f"远程部署失败: {r4.stderr.strip()}"
+
+    emit(f"✓ 已完成同步并触发 {peer} 重新部署")
+    return True, f"已同步至 {peer} 并触发重新部署"
+
+
+def get_recent_logs(max_lines: int = 40) -> tuple[str, list[str]]:
+    tmpdir = Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
+    log_dir = tmpdir / "rime.squirrel"
+    info_log = log_dir / "rime.squirrel.INFO"
+    sections: list[str] = []
+    if info_log.exists():
+        lines = info_log.read_text(encoding="utf-8", errors="replace").splitlines()
+        sections.append(f"=== {info_log.name} (最后 {min(max_lines, len(lines))} 行) ===")
+        sections.extend(lines[-max_lines:])
+    else:
+        sections.append(f"未找到 INFO 日志: {info_log}")
+
+    err_files = sorted(log_dir.glob("*ERROR*")) if log_dir.exists() else []
+    err_names: list[str] = []
+    for ef in err_files:
+        err_names.append(ef.name)
+        lines = ef.read_text(encoding="utf-8", errors="replace").splitlines()
+        sections.append("")
+        sections.append(f"=== {ef.name} (最后 {min(max_lines, len(lines))} 行) ===")
+        sections.extend(lines[-max_lines:])
+    return "\n".join(sections), err_names
+
+
+def count_dict_entries(dict_key: str) -> int:
+    path = EXTRA_DICTS_DIR / f"{dict_key}.dict.yaml"
+    if not path.exists():
+        return 0
+    in_body = False
+    cnt = 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not in_body:
+            if line.strip() == "...":
+                in_body = True
+            continue
+        s = line.strip()
+        if s and not s.startswith("#"):
+            cnt += 1
+    return cnt
+
+
+def apply_full_state(
+    state: dict,
+    *,
+    border_height: int | None = None,
+    update_weights_keys: set[str] | None = None,
+    update_inline: bool = False,
+    do_deploy: bool = True,
+) -> tuple[bool, str]:
+    save_state(state)
+    if update_weights_keys:
+        for key in update_weights_keys:
+            w = state["dict_weights"].get(key, DICT_DEFAULT_WEIGHTS[key])
+            update_dict_weight(key, w)
+    write_plus_dict(state)
+    write_schema_block(state)
+    write_page_size(state)
+    if border_height is not None:
+        write_border_height(border_height)
+    if update_inline:
+        sync_app_options_block(state["no_inline"])
+    if do_deploy:
+        return deploy(quiet=True)
+    return True, "已保存配置"
+
+
+# --- CLI Subcommand Handlers ---
+
+
+def print_inline_status() -> None:
+    state = load_state()
+    items = state["no_inline"]
+    if not items:
+        print("当前没有设置 no_inline 的应用。")
+        return
+    for bid in items:
+        name = lookup_app_name(bid)
+        print(f"{bid}  ({name})" if name else bid)
+
+
+def handle_inline(args: argparse.Namespace, inline_parser: argparse.ArgumentParser) -> None:
+    if args.state is None:
+        if args.apps or args.all:
+            inline_parser.error("查看当前状态时不要传应用名或 --all；修改状态请写 `rime inline on/off ...`")
+        print_inline_status()
+        return
+
+    if bool(args.apps) == bool(args.all):
+        inline_parser.error("请指定一个或多个应用，或使用 --all（两者只能选其一）")
+
+    if args.state == "off":
+        if args.all:
+            apps = discover_electron_and_chromium_apps()
+            state = load_state()
+            existing = set(state["no_inline"])
+            added: list[tuple[str, str]] = []
+            for bid, name in apps:
+                if bid not in existing:
+                    state["no_inline"].append(bid)
+                    existing.add(bid)
+                    added.append((bid, name))
+            save_state(state)
+            sync_app_options_block(state["no_inline"])
+            if added:
+                print(f"已批量关闭行内预编辑 (no_inline)，新增 {len(added)} 个应用:")
+                for bid, name in added:
+                    print(f"  + {bid}  ({name})")
+            else:
+                print("所有已安装的 Electron 与 Chromium 浏览器均已在 no_inline 列表中。")
+            deploy()
+            return
+
+        state = load_state()
+        had_error = False
+        resolved: list[str] = []
+        for raw_app in args.apps:
+            bid = resolve_bundle_id(raw_app)
+            if bid is None:
+                had_error = True
+                continue
+            resolved.append(bid)
+            if bid not in state["no_inline"]:
+                state["no_inline"].append(bid)
+            print(f"已关闭行内预编辑 (no_inline): {bid}")
+        if resolved:
+            save_state(state)
+            sync_app_options_block(state["no_inline"])
+            deploy()
+        if had_error:
+            sys.exit(1)
+        return
+
+    if args.all:
+        state = load_state()
+        count = len(state["no_inline"])
+        state["no_inline"] = []
+        save_state(state)
+        sync_app_options_block(state["no_inline"])
+        print(f"已清空全部 no_inline 规则（共移除 {count} 个应用）。")
+        deploy()
+        return
+
+    state = load_state()
+    had_error = False
+    resolved = []
+    for raw_app in args.apps:
+        bid = resolve_bundle_id(raw_app)
+        if bid is None:
+            had_error = True
+            continue
+        resolved.append(bid)
+        if bid in state["no_inline"]:
+            state["no_inline"] = [x for x in state["no_inline"] if x != bid]
+        print(f"已恢复行内预编辑 (inline): {bid}")
+    if resolved:
+        save_state(state)
+        sync_app_options_block(state["no_inline"])
+        deploy()
+    if had_error:
+        sys.exit(1)
+
+
+def handle_dict(args: argparse.Namespace, dict_parser: argparse.ArgumentParser) -> None:
+    state = load_state()
+    if args.name is None:
+        if args.action is not None or args.weight is not None:
+            dict_parser.error("请同时指定词库名与 on/off/weight")
+        for key in DICT_ORDER:
+            enabled = state["dicts"].get(key, True)
+            status_str = "开" if enabled else "关"
+            w = state["dict_weights"].get(key, DICT_DEFAULT_WEIGHTS[key])
+            cnt = count_dict_entries(key)
+            print(f"{key:8s}  {status_str}  权重={w:<3d}  ({cnt} 条)  [{DICT_LABELS[key]}]")
+        return
+
+    if args.action is None:
+        dict_parser.error(f"请指定 {args.name} 的操作: on | off | weight <整数>")
+
+    if args.action == "weight":
+        if args.weight is None or not (1 <= args.weight <= 1000):
+            dict_parser.error("权重必须是 1 到 1000 之间的整数")
+        state["dict_weights"][args.name] = args.weight
+        save_state(state)
+        cnt = update_dict_weight(args.name, args.weight)
+        write_plus_dict(state)
+        print(f"已将词库 {args.name} ({DICT_LABELS[args.name]}) 权重调整为 {args.weight}（更新 {cnt} 条）")
+        deploy()
+        return
+
+    if args.weight is not None:
+        dict_parser.error(f"`rime dict {args.name} {args.action}` 不接受额外权重参数")
+
+    state["dicts"][args.name] = args.action == "on"
+    save_state(state)
+    write_plus_dict(state)
+    status_str = "开" if state["dicts"][args.name] else "关"
+    print(f"已将词库 {args.name} ({DICT_LABELS[args.name]}) 设为: {status_str}")
+    deploy()
+
+
+def handle_trad(args: argparse.Namespace, trad_parser: argparse.ArgumentParser) -> None:
+    state = load_state()
+    has_last = has_save_traditionalization()
+    if args.action is None:
+        if args.value is not None:
+            trad_parser.error("参数错误")
+        cfg, label = TRAD_STANDARDS[state["trad_standard"]]
+        td = state["trad_default"]
+        print(f"繁体标准: {state['trad_standard']} ({label}, {cfg})")
+        print(f"启动默认: {td} ({TRAD_DEFAULT_LABELS[td]})")
+        return
+
+    if args.action == "default":
+        if args.value is None:
+            opts = "simp | trad | last" if has_last else "simp | trad"
+            trad_parser.error(f"请指定启动默认模式: {opts}")
+        if args.value == "last" and not has_last:
+            trad_parser.error("default.yaml 的 save_options 未包含 traditionalization，不支持 last")
+        state["trad_default"] = args.value
+        save_state(state)
+        write_schema_block(state)
+        print(f"已将启动默认设为: {args.value} ({TRAD_DEFAULT_LABELS[args.value]})")
+        deploy()
+        return
+
+    if args.value is not None:
+        trad_parser.error(f"`rime trad {args.action}` 不接受额外参数 `{args.value}`")
+    state["trad_standard"] = args.action
+    save_state(state)
+    write_schema_block(state)
+    cfg, label = TRAD_STANDARDS[args.action]
+    print(f"已将繁体标准设为: {args.action} ({label}, {cfg})")
+    deploy()
+
+
+def handle_page(args: argparse.Namespace, page_parser: argparse.ArgumentParser) -> None:
+    state = load_state()
+    if args.size is None:
+        print(f"当前每页候选数: {state['page_size']}")
+        return
+    if not (4 <= args.size <= 9):
+        page_parser.error(f"每页候选数范围必须是 4 到 9，收到: {args.size}")
+    state["page_size"] = args.size
+    save_state(state)
+    write_page_size(state)
+    print(f"已将每页候选数设为: {args.size}")
+    deploy()
+
+
+def handle_size(args: argparse.Namespace) -> None:
+    if not CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.height is None:
+        vals = [str(v) for v in read_border_heights()]
+        if not vals:
+            print("未在 squirrel.custom.yaml 中找到 border_height。", file=sys.stderr)
+            sys.exit(1)
+        if len(set(vals)) == 1:
+            print(f"当前 border_height: {vals[0]}")
+        else:
+            print(f"当前 border_height 不一致: {', '.join(vals)}")
+        return
+
+    write_border_height(args.height)
+    print(f"已将 3 处 border_height 调整为 {args.height}。")
+    deploy()
+
+
+def handle_tuning(args: argparse.Namespace) -> None:
+    state = load_state()
+    if args.apply:
+        counts = sync_all_dict_weights(state)
+        apply_full_state(state, do_deploy=True)
+        print("已应用全部调优配置与词库权重并触发部署：", counts)
+        return
+
+    t = state["tuning"]
+    print(f"上下文衔接 (contextual_suggestions): {'开' if t['contextual_suggestions'] else '关'}")
+    print(f"内置邻键纠错 (enable_correction):    {'开' if t['enable_correction'] else '关'}")
+    print(f"额外 6 条字母打反纠错:               {'开' if t['extra_typo_rules'] else '关'}")
+    print(f"长词记忆保护 (core=4, max=7):        {'开' if t['word_length_guard'] else '关'}")
+    enabled_fuzzy = [FUZZY_META[k][0] for k in FUZZY_ORDER if t["fuzzy"].get(k)]
+    print(f"已开启模糊音:                        {', '.join(enabled_fuzzy) if enabled_fuzzy else '无'}")
+
+
+def handle_sync(args: argparse.Namespace) -> None:
+    if args.set_host:
+        set_peer_host(args.set_host)
+        print(f"已将默认同步对端主机设为: {args.set_host}（保存在 {SYNC_HOST_FILE}）")
+        return
+    peer = args.host or detect_peer_host()
+    if not peer:
+        print(
+            "尚未配置默认同步主机。请用 `rime sync <ssh-host>` 指定，或先用 `rime sync --set <ssh-host>` 保存默认主机。",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    ok, msg = sync_to_peer(peer)
+    if not ok:
+        print(msg, file=sys.stderr)
+        sys.exit(1)
+
+
+def handle_log() -> None:
+    text, _ = get_recent_logs(40)
+    print(text)
+
+
+def handle_tui(args: argparse.Namespace) -> None:
+    if not TUI_PYTHON.exists() or not TUI_APP.exists():
+        print(
+            f"未找到 Textual TUI 环境 ({TUI_PYTHON} / {TUI_APP})，请重新初始化 ~/.local/share/rime-tui。",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    cmd = [str(TUI_PYTHON), str(TUI_APP)]
+    if args.selftest:
+        cmd.append("--selftest")
+    os.execv(cmd[0], cmd)
+
+
+def build_parser() -> tuple[
+    argparse.ArgumentParser,
+    argparse.ArgumentParser,
+    argparse.ArgumentParser,
+    argparse.ArgumentParser,
+    argparse.ArgumentParser,
+]:
+    examples = """示例:
+  rime tui                             # 打开现代交互式多标签设置面板
+  rime tuning                          # 查看纠错、上下文衔接与模糊音状态
+  rime dict                            # 查看扩展词库开关、权重与条目数
+  rime dict moegirl weight 5           # 调整萌娘词库权重并部署
+  rime trad twp                        # 繁体标准设为台湾繁体+台湾用语
+  rime page 6                          # 每页显示 6 个候选词
+  rime inline off 微信 "Google Chrome" # 对指定应用关闭行内（防止多删字）
+  rime size -6                         # 调整候选条高度（允许负数）
+  rime sync                            # 同步配置与 TUI 到另一台 Mac 并部署
+  rime deploy / rime log               # 部署或查看日志"""
+
+    parser = argparse.ArgumentParser(
+        prog="rime",
+        description="鼠须管 (Squirrel) 快捷配置与现代 TUI 管理工具",
+        epilog=examples,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    subparsers = parser.add_subparsers(dest="command", title="子命令", metavar="<子命令>")
+
+    tui_parser = subparsers.add_parser(
+        "tui",
+        help="打开现代全屏多标签交互式设置面板（支持鼠标与键盘）",
+        description="基于 Textual 的多标签设置面板，可调整常规外观、纠错模糊音、词库权重、应用行内列表与双机同步。",
+    )
+    tui_parser.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
+
+    tuning_parser = subparsers.add_parser(
+        "tuning",
+        help="查看当前纠错、上下文衔接与模糊音设置",
+        description="查看纠错、上下文衔接、长词保护和模糊音开关状态（调整请在 `rime tui` 中进行）。",
+    )
+    tuning_parser.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
+
+    dict_parser = subparsers.add_parser(
+        "dict",
+        help="查看、开关扩展词库或调整权重 (yue_hk / tw / moegirl / acg)",
+        description="查看或开关扩展词库，或调整单个扩展词库的词条权重。",
+        epilog="""示例:
+  rime dict
+  rime dict yue_hk on
+  rime dict moegirl weight 5""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    dict_parser.add_argument("name", nargs="?", choices=DICT_ORDER, help="词库名")
+    dict_parser.add_argument("action", nargs="?", choices=["on", "off", "weight"], help="on / off / weight")
+    dict_parser.add_argument("weight", nargs="?", type=int, metavar="权重", help="1–1000 的整数权重")
+
+    trad_parser = subparsers.add_parser(
+        "trad",
+        help="查看或设置繁体标准与启动默认简繁",
+        description="设置 F4 切到繁体时的转换标准（twp/tw/hk/std）以及启动默认（simp/trad/last）。",
+        epilog="""示例:
+  rime trad
+  rime trad twp
+  rime trad default simp""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    trad_parser.add_argument(
+        "action",
+        nargs="?",
+        choices=["twp", "tw", "hk", "std", "default"],
+        help="twp(台湾+词汇) / tw(台湾) / hk(香港) / std(通用) / default(设置启动默认)",
+    )
+    trad_parser.add_argument(
+        "value",
+        nargs="?",
+        choices=["simp", "trad", "last"],
+        help="当第一个参数为 default 时指定：simp / trad / last",
+    )
+
+    page_parser = subparsers.add_parser(
+        "page",
+        help="查看或设置每页候选词数量 (4-9)",
+        description="查看或设置 default.custom.yaml 中的 menu/page_size。",
+    )
+    page_parser.add_argument("size", nargs="?", type=int, metavar="数量", help="4 到 9 之间的整数")
+
+    inline_parser = subparsers.add_parser(
+        "inline",
+        help="查看或开关应用的行内预编辑 (inline / no_inline)",
+        description="查看或切换指定应用的行内预编辑状态（关闭可防止浏览器/Electron 退格多删字）。",
+        epilog="""示例:
+  rime inline
+  rime inline off "Google Chrome" com.microsoft.VSCode
+  rime inline on --all""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    inline_parser.add_argument("state", nargs="?", choices=["on", "off"], help="on / off；省略则查看当前列表")
+    inline_parser.add_argument("apps", nargs="*", metavar="应用", help="应用名或 Bundle ID")
+    inline_parser.add_argument("--all", action="store_true", help="批量操作所有已安装的 Electron 应用与 Chromium 浏览器")
+
+    size_parser = subparsers.add_parser(
+        "size",
+        help="查看或设置候选条上下边距 (border_height)",
+        description="查看或统一设置 squirrel.custom.yaml 中的三处 border_height。",
+    )
+    size_parser.add_argument("height", nargs="?", type=int, metavar="高度", help="整数高度（支持负数，如 -6）")
+
+    sync_parser = subparsers.add_parser(
+        "sync",
+        help="将配置、词库与 TUI 同步到另一台 Mac 并重新部署",
+        description="将配置与 TUI 同步到另一台已配置免密 SSH 的 Mac 并触发远程部署。",
+        epilog="""示例:
+  rime sync --set other-mac   # 保存默认同步目标（每台机器独立保存）
+  rime sync                   # 同步到默认目标
+  rime sync other-mac         # 同步到指定 SSH 主机""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sync_parser.add_argument("host", nargs="?", help="目标 SSH 主机别名（省略则使用默认同步目标）")
+    sync_parser.add_argument("--set", dest="set_host", metavar="HOST", help="保存本机默认同步目标 SSH 别名")
+
+    subparsers.add_parser("deploy", help="触发鼠须管重新部署")
+    subparsers.add_parser("log", help="查看鼠须管最近 40 行日志")
+
+    return parser, inline_parser, dict_parser, trad_parser, page_parser
+
+
+def preprocess_argv(argv: list[str]) -> list[str]:
+    if len(argv) == 2 and argv[0] == "size" and re.fullmatch(r"-\d+", argv[1]):
+        return ["size", "--", argv[1]]
+    return argv
+
+
+def main() -> None:
+    parser, inline_parser, dict_parser, trad_parser, page_parser = build_parser()
+    argv = preprocess_argv(sys.argv[1:])
+    if not argv:
+        parser.print_help()
+        return
+
+    args = parser.parse_args(argv)
+    if args.command == "tui":
+        handle_tui(args)
+    elif args.command == "tuning":
+        handle_tuning(args)
+    elif args.command == "dict":
+        handle_dict(args, dict_parser)
+    elif args.command == "trad":
+        handle_trad(args, trad_parser)
+    elif args.command == "page":
+        handle_page(args, page_parser)
+    elif args.command == "inline":
+        handle_inline(args, inline_parser)
+    elif args.command == "size":
+        handle_size(args)
+    elif args.command == "sync":
+        handle_sync(args)
+    elif args.command == "deploy":
+        deploy()
+    elif args.command == "log":
+        handle_log()
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

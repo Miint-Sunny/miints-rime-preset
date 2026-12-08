@@ -1,0 +1,85 @@
+patch:
+  style/color_scheme: mac_light
+  style/color_scheme_dark: mac_dark
+  style/candidate_list_layout: linear
+  style/text_orientation: horizontal
+  style/inline_preedit: true
+  style/inline_candidate: false
+  style/candidate_format: "[label] [candidate] [comment]"
+  style/font_face: ""
+  style/font_point: 15
+  style/label_font_point: 11
+  style/comment_font_point: 12
+  style/corner_radius: 10
+  style/hilited_corner_radius: 8
+  style/border_height: -7
+  style/border_width: 0
+  style/spacing: 0
+  style/line_spacing: 0
+  style/shadow_size: 0
+  style/surrounding_extra_expansion: 0
+  style/show_paging: false
+  preset_color_schemes/mac_light:
+    name: "macOS Light"
+    candidate_list_layout: linear
+    text_orientation: horizontal
+    inline_preedit: true
+    font_face: ""
+    font_point: 15
+    label_font_point: 11
+    comment_font_point: 12
+    corner_radius: 10
+    hilited_corner_radius: 8
+    border_height: -7
+    border_width: 0
+    spacing: 0
+    line_spacing: 0
+    surrounding_extra_expansion: 0
+    shadow_size: 0
+    translucency: false
+    color_space: srgb
+    back_color: 0xF6F6F6
+    border_color: 0xF6F6F6
+    candidate_text_color: 0x1E1E1E
+    label_color: 0x8A8A8A
+    comment_text_color: 0x8A8A8A
+    hilited_candidate_back_color: 0xFF7A00
+    hilited_candidate_text_color: 0xFFFFFF
+    hilited_candidate_label_color: 0xE6FFFFFF
+    hilited_comment_text_color: 0xE6FFFFFF
+    text_color: 0x1E1E1E
+    hilited_text_color: 0x1E1E1E
+    preedit_back_color: 0xF6F6F6
+  preset_color_schemes/mac_dark:
+    name: "macOS Dark"
+    candidate_list_layout: linear
+    text_orientation: horizontal
+    inline_preedit: true
+    font_face: ""
+    font_point: 15
+    label_font_point: 11
+    comment_font_point: 12
+    corner_radius: 10
+    hilited_corner_radius: 8
+    border_height: -7
+    border_width: 0
+    spacing: 0
+    line_spacing: 0
+    surrounding_extra_expansion: 0
+    shadow_size: 0
+    translucency: false
+    color_space: srgb
+    back_color: 0x2E2E2E
+    border_color: 0x2E2E2E
+    candidate_text_color: 0xEBEBEB
+    label_color: 0x9A9A9A
+    comment_text_color: 0x9A9A9A
+    hilited_candidate_back_color: 0xFF840A
+    hilited_candidate_text_color: 0xFFFFFF
+    hilited_candidate_label_color: 0xE6FFFFFF
+    hilited_comment_text_color: 0xE6FFFFFF
+    text_color: 0xEBEBEB
+    hilited_text_color: 0xEBEBEB
+    preedit_back_color: 0x2E2E2E
+  # >>> rime-cli app_options >>>
+  # <<< rime-cli app_options <<<

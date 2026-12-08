@@ -1,0 +1,12 @@
+patch:
+  ascii_composer/good_old_caps_lock: true
+  ascii_composer/switch_key/Caps_Lock: noop
+  ascii_composer/switch_key/Shift_L: noop
+  ascii_composer/switch_key/Shift_R: noop
+  ascii_composer/switch_key/Control_L: noop
+  ascii_composer/switch_key/Control_R: noop
+  switcher/hotkeys: [F4]
+  switcher/fold_options: false
+  switcher/abbreviate_options: false
+  menu/page_size: 6
+  punctuator/digit_separator_action: commit  # 数字后输入 . , : 直接上屏，不再挂起等空格
