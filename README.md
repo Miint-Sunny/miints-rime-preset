@@ -70,6 +70,8 @@ rime inline on --all                 # 恢复全部应用行内预编辑
 rime tuning                          # 查看纠错、上下文衔接与模糊音状态
 rime sync --set <other-mac-ssh-host> # 绑定另一台 Mac 的 SSH 别名（每台独立保存）
 rime sync                            # 同步配置与 TUI 到另一台 Mac 并触发部署
+rime cloud --set ~/Code/my-rime-sync # 绑定个人私有 Git 同步仓库（自动配置 Rime 原生词频合并）
+rime cloud / rime cloud pull         # 私有仓库双向同步与词频合并 / 拉取配置并合并词频
 rime deploy / rime log               # 重新部署 / 查看最近 40 行日志
 ```
 

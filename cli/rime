@@ -33,6 +33,8 @@ TUI_DIR = Path.home() / ".local" / "share" / "rime-tui"
 TUI_PYTHON = TUI_DIR / ".venv" / "bin" / "python"
 TUI_APP = TUI_DIR / "app.py"
 SYNC_HOST_FILE = TUI_DIR / "sync_host"
+CLOUD_REPO_FILE = TUI_DIR / "cloud_repo"
+INSTALLATION_YAML = RIME_DIR / "installation.yaml"
 
 APP_START_MARKER = "  # >>> rime-cli app_options >>>"
 APP_END_MARKER = "  # <<< rime-cli app_options <<<"
@@ -553,6 +555,192 @@ def set_peer_host(host: str) -> None:
     write_atomic(SYNC_HOST_FILE, host.strip() + "\n")
 
 
+def detect_cloud_repo() -> Path | None:
+    env_repo = os.environ.get("RIME_CLOUD_REPO", "").strip()
+    if env_repo:
+        p = Path(env_repo).expanduser()
+        return p if p.exists() else None
+    if CLOUD_REPO_FILE.exists():
+        val = CLOUD_REPO_FILE.read_text(encoding="utf-8", errors="replace").strip()
+        if val:
+            p = Path(val).expanduser()
+            return p if p.exists() else None
+    return None
+
+
+def configure_sync_dir(repo_dir: Path) -> None:
+    sync_dir = repo_dir / "userdb_sync"
+    sync_dir.mkdir(parents=True, exist_ok=True)
+    if not INSTALLATION_YAML.exists():
+        return
+    text = INSTALLATION_YAML.read_text(encoding="utf-8")
+    line = f'sync_dir: "{sync_dir}"'
+    if re.search(r"^sync_dir:.*$", text, re.MULTILINE):
+        updated = re.sub(r"^sync_dir:.*$", line, text, count=1, flags=re.MULTILINE)
+    else:
+        sep = "" if text.endswith("\n") else "\n"
+        updated = text + sep + line + "\n"
+    if updated != text:
+        write_atomic(INSTALLATION_YAML, updated)
+
+
+def set_cloud_repo(repo_path: str) -> Path:
+    p = Path(repo_path).expanduser().resolve()
+    write_atomic(CLOUD_REPO_FILE, str(p) + "\n")
+    if p.exists():
+        configure_sync_dir(p)
+    return p
+
+
+def trigger_squirrel_sync(wait_secs: float = 2.5) -> None:
+    subprocess.run([SQUIRREL_BIN, "--sync"], capture_output=True, text=True)
+    if wait_secs > 0:
+        time.sleep(wait_secs)
+
+
+def _copy_local_to_cloud(repo_dir: Path) -> None:
+    cfg_dir = repo_dir / "config"
+    ext_dir = cfg_dir / "extra_dicts"
+    (repo_dir / "cli").mkdir(parents=True, exist_ok=True)
+    (repo_dir / "tui").mkdir(parents=True, exist_ok=True)
+    ext_dir.mkdir(parents=True, exist_ok=True)
+
+    for fname in (
+        "default.custom.yaml",
+        "squirrel.custom.yaml",
+        "rime_ice.custom.yaml",
+        "rime_ice_plus.dict.yaml",
+        "rime-cli.json",
+        "custom_phrase.txt",
+    ):
+        src = RIME_DIR / fname
+        if src.exists():
+            shutil.copy2(src, cfg_dir / fname)
+
+    for key in DICT_ORDER:
+        src = EXTRA_DICTS_DIR / f"{key}.dict.yaml"
+        if src.exists():
+            shutil.copy2(src, ext_dir / f"{key}.dict.yaml")
+
+    rime_bin = Path.home() / ".local" / "bin" / "rime"
+    if rime_bin.exists():
+        shutil.copy2(rime_bin, repo_dir / "cli" / "rime")
+    if TUI_APP.exists():
+        shutil.copy2(TUI_APP, repo_dir / "tui" / "app.py")
+
+
+def _copy_cloud_to_local(repo_dir: Path) -> None:
+    cfg_dir = repo_dir / "config"
+    ext_dir = cfg_dir / "extra_dicts"
+    EXTRA_DICTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    for fname in (
+        "default.custom.yaml",
+        "squirrel.custom.yaml",
+        "rime_ice.custom.yaml",
+        "rime_ice_plus.dict.yaml",
+        "rime-cli.json",
+        "custom_phrase.txt",
+    ):
+        src = cfg_dir / fname
+        if src.exists():
+            shutil.copy2(src, RIME_DIR / fname)
+
+    for key in DICT_ORDER:
+        src = ext_dir / f"{key}.dict.yaml"
+        if src.exists():
+            shutil.copy2(src, EXTRA_DICTS_DIR / f"{key}.dict.yaml")
+
+    ensure_newer_than_build(CUSTOM_YAML, "squirrel.yaml")
+    ensure_newer_than_build(DEFAULT_CUSTOM_YAML, "default.yaml")
+    ensure_newer_than_build(SCHEMA_CUSTOM_YAML, "rime_ice.schema.yaml")
+    ensure_newer_than_build(PLUS_DICT_YAML, "rime_ice_plus.table.bin")
+
+    if (repo_dir / "cli" / "rime").exists():
+        dst = Path.home() / ".local" / "bin" / "rime"
+        shutil.copy2(repo_dir / "cli" / "rime", dst)
+        os.chmod(dst, 0o755)
+    if (repo_dir / "tui" / "app.py").exists():
+        TUI_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_dir / "tui" / "app.py", TUI_APP)
+        os.chmod(TUI_APP, 0o755)
+
+
+def cloud_sync(
+    mode: str = "push",
+    repo_dir: Path | None = None,
+    log_cb: Callable[[str], None] | None = None,
+) -> tuple[bool, str]:
+    """Sync local Rime config + text userdb with a private Git repo."""
+    def emit(msg: str) -> None:
+        if log_cb:
+            log_cb(msg)
+        else:
+            print(msg)
+
+    repo = repo_dir or detect_cloud_repo()
+    if repo is None or not (repo / ".git").exists():
+        return False, "未配置私有 Git 同步仓库。请先执行 `rime cloud --set <本地仓库路径>`"
+
+    def run_git(*git_args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(repo), *git_args], capture_output=True, text=True)
+
+    configure_sync_dir(repo)
+
+    if mode == "pull":
+        emit(f"-> 从私有仓库拉取最新配置与词频: {repo}")
+        r = run_git("pull", "--rebase", "--autostash")
+        if r.returncode != 0:
+            return False, f"git pull 失败: {(r.stderr or r.stdout).strip()}"
+        emit("-> 应用配置与 CLI/TUI 到本机")
+        _copy_cloud_to_local(repo)
+        emit("-> 运行 Squirrel --sync 合并多机词频")
+        trigger_squirrel_sync(2.5)
+        emit("-> 触发鼠须管重新部署")
+        ok, msg = deploy(quiet=True)
+        if not ok:
+            return False, f"部署失败: {msg}"
+        emit("✓ 已从私有仓库拉取配置并合并词频")
+        return True, "已从私有仓库拉取配置并合并词频"
+
+    # mode == "push" (default) or "both": export userdb -> pull remote userdb -> merge -> push
+    emit("-> 1/4 运行 Squirrel --sync 导出本机纯文本词频")
+    trigger_squirrel_sync(2.5)
+
+    emit("-> 2/4 拉取远端最新提交并合并其他设备的词频")
+    r_pull = run_git("pull", "--rebase", "--autostash")
+    if r_pull.returncode != 0:
+        return False, f"git pull 失败: {(r_pull.stderr or r_pull.stdout).strip()}"
+
+    if mode == "both":
+        emit("-> 合并远端词频到本机 userdb")
+        trigger_squirrel_sync(2.0)
+
+    emit("-> 3/4 收集本机配置、短语、词库与 CLI/TUI 到仓库")
+    _copy_local_to_cloud(repo)
+
+    run_git("add", "-A")
+    st = run_git("status", "--porcelain")
+    if not st.stdout.strip():
+        emit("✓ 仓库已是最新，无需新提交")
+        return True, "私有仓库已是最新"
+
+    import socket
+    host = socket.gethostname().split(".")[0]
+    ts = time.strftime("%Y-%m-%d %H:%M")
+    c_res = run_git("commit", "-m", f"sync({host}): {ts}")
+    if c_res.returncode != 0:
+        return False, f"git commit 失败: {(c_res.stderr or c_res.stdout).strip()}"
+
+    emit("-> 4/4 推送到私有 Git 仓库")
+    p_res = run_git("push")
+    if p_res.returncode != 0:
+        return False, f"git push 失败: {(p_res.stderr or p_res.stdout).strip()}"
+
+    emit("✓ 已完成私有仓库同步与推送")
+    return True, "已完成私有仓库同步与推送"
+
+
 def sync_to_peer(peer: str, log_cb: Callable[[str], None] | None = None) -> tuple[bool, str]:
     def emit(msg: str) -> None:
         if log_cb:
@@ -925,6 +1113,18 @@ def handle_sync(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def handle_cloud(args: argparse.Namespace) -> None:
+    if args.set_repo:
+        p = set_cloud_repo(args.set_repo)
+        print(f"已将私有 Git 同步仓库设为: {p}（并已写入 installation.yaml sync_dir）")
+        return
+    mode = args.action or "both"
+    ok, msg = cloud_sync(mode=mode)
+    if not ok:
+        print(msg, file=sys.stderr)
+        sys.exit(1)
+
+
 def handle_log() -> None:
     text, _ = get_recent_logs(40)
     print(text)
@@ -959,7 +1159,9 @@ def build_parser() -> tuple[
   rime page 6                          # 每页显示 6 个候选词
   rime inline off 微信 "Google Chrome" # 对指定应用关闭行内（防止多删字）
   rime size -6                         # 调整候选条高度（允许负数）
-  rime sync                            # 同步配置与 TUI 到另一台 Mac 并部署
+  rime sync                            # SSH 直连同步到另一台 Mac 并部署
+  rime cloud                           # 私有 Git 仓库双向同步（含 userdb 词频合并）
+  rime cloud pull                      # 从私有 Git 仓库拉取配置并合并词频
   rime deploy / rime log               # 部署或查看日志"""
 
     parser = argparse.ArgumentParser(
@@ -1062,6 +1264,20 @@ def build_parser() -> tuple[
     sync_parser.add_argument("host", nargs="?", help="目标 SSH 主机别名（省略则使用默认同步目标）")
     sync_parser.add_argument("--set", dest="set_host", metavar="HOST", help="保存本机默认同步目标 SSH 别名")
 
+    cloud_parser = subparsers.add_parser(
+        "cloud",
+        help="与私有 Git 仓库同步配置、短语与 Rime 原生词频 (userdb.txt)",
+        description="使用私有 Git 仓库备份和跨 Mac 同步 Rime 配置、自定义短语与纯文本词频（自动调用 Squirrel --sync 双向合并）。",
+        epilog="""示例:
+  rime cloud --set ~/Code/my-rime-sync       # 绑定本地私有同步仓库路径
+  rime cloud                                 # 导出词频 -> pull 合并 -> 推送最新配置与词频
+  rime cloud push                            # 将本机配置与词频推送到私有仓库
+  rime cloud pull                            # 从私有仓库拉取配置并合并词频到本机""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    cloud_parser.add_argument("action", nargs="?", choices=["push", "pull"], help="push 推送；pull 拉取；省略则双向合并并推送")
+    cloud_parser.add_argument("--set", dest="set_repo", metavar="DIR", help="保存本地私有同步仓库路径并配置 sync_dir")
+
     subparsers.add_parser("deploy", help="触发鼠须管重新部署")
     subparsers.add_parser("log", help="查看鼠须管最近 40 行日志")
 
@@ -1098,6 +1314,8 @@ def main() -> None:
         handle_size(args)
     elif args.command == "sync":
         handle_sync(args)
+    elif args.command == "cloud":
+        handle_cloud(args)
     elif args.command == "deploy":
         deploy()
     elif args.command == "log":

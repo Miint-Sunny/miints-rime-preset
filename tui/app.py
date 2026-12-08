@@ -390,6 +390,7 @@ class RimeTuiApp(App[None]):
         self.border_height: int = self.orig_height
         self.has_last: bool = core.has_save_traditionalization()
         self.peer_host: str | None = core.detect_peer_host()
+        self.cloud_repo: Path | None = core.detect_cloud_repo()
         self.all_apps: list[tuple[str, str, str]] = core.discover_all_apps()
         self.selected_no_inline: set[str] = set(self.state["no_inline"])
         self.undo_stack: list[tuple[dict, int, set[str]]] = []
@@ -588,17 +589,19 @@ class RimeTuiApp(App[None]):
 
             # Tab 5: Deploy, Sync & Logs
             with TabPane("5 部署与同步", id="tab-sync"):
-                sync_label = f"同步到 {self.peer_host}" if self.peer_host else "未配置对端主机"
+                sync_label = f"SSH 同步→{self.peer_host}" if self.peer_host else "SSH 同步(未配置)"
+                has_cloud = self.cloud_repo is not None
                 with Horizontal(id="sync-actions"):
-                    yield Button("保存并部署本机", variant="primary", id="btn-save-deploy")
+                    yield Button("保存并部署", variant="primary", id="btn-save-deploy")
                     yield Button("放弃修改", id="btn-discard-all")
-                    yield Button("仅重新部署", id="btn-redeploy-only")
                     yield Button(
                         sync_label,
                         variant="success",
                         id="btn-sync-peer",
                         disabled=(self.peer_host is None),
                     )
+                    yield Button("云端推送", id="btn-cloud-push", disabled=(not has_cloud))
+                    yield Button("云端拉取", id="btn-cloud-pull", disabled=(not has_cloud))
                     yield Button("刷新日志", id="btn-refresh-log")
                 yield RichLog(id="log-view", highlight=True, markup=True, wrap=True)
 
@@ -868,6 +871,14 @@ class RimeTuiApp(App[None]):
             self.notify("检测到未保存修改，将先保存本机再同步...", severity="information")
         self._run_sync_worker()
 
+    @on(Button.Pressed, "#btn-cloud-push")
+    def _btn_cloud_push(self) -> None:
+        self._run_cloud_worker("both")
+
+    @on(Button.Pressed, "#btn-cloud-pull")
+    def _btn_cloud_pull(self) -> None:
+        self._run_cloud_worker("pull")
+
     @on(Button.Pressed, "#btn-refresh-log")
     def _btn_refresh_log(self) -> None:
         self.action_refresh_logs()
@@ -950,6 +961,50 @@ class RimeTuiApp(App[None]):
             log_cb=lambda line: self.call_from_thread(log_view.write, line),
         )
         if ok:
+            self.call_from_thread(self.notify, msg, severity="information")
+        else:
+            self.call_from_thread(log_view.write, f"[bold red]✗ {msg}[/bold red]")
+            self.call_from_thread(self.notify, msg, severity="error")
+
+    @work(exclusive=True, thread=True)
+    def _run_cloud_worker(self, mode: str) -> None:
+        log_view = self.query_one("#log-view", RichLog)
+        label = "双向合并并推送" if mode != "pull" else "拉取并合并词频"
+        self.call_from_thread(log_view.write, f"[bold cyan]>>> 私有 Git 仓库：{label}...[/bold cyan]")
+        if mode != "pull" and self.is_dirty():
+            self.state["no_inline"] = sorted(self.selected_no_inline)
+            changed_weights = {
+                k
+                for k in core.DICT_ORDER
+                if self.state["dict_weights"][k] != self.orig_state["dict_weights"][k]
+            }
+            inline_changed = sorted(self.state["no_inline"]) != sorted(self.orig_state["no_inline"])
+            bh = self.border_height if self.border_height != self.orig_height else None
+            core.apply_full_state(
+                self.state,
+                border_height=bh,
+                update_weights_keys=changed_weights,
+                update_inline=inline_changed,
+                do_deploy=True,
+            )
+            self.orig_state = copy.deepcopy(self.state)
+            self.orig_height = self.border_height
+            self.call_from_thread(self.refresh_dirty_pill)
+
+        ok, msg = core.cloud_sync(
+            mode=mode,
+            repo_dir=self.cloud_repo,
+            log_cb=lambda line: self.call_from_thread(log_view.write, line),
+        )
+        if ok:
+            if mode == "pull":
+                self.orig_state = core.load_state()
+                self.state = copy.deepcopy(self.orig_state)
+                heights = core.read_border_heights()
+                self.orig_height = heights[0] if heights else self.orig_height
+                self.border_height = self.orig_height
+                self.selected_no_inline = set(self.state["no_inline"])
+                self.call_from_thread(self._sync_widgets_from_state)
             self.call_from_thread(self.notify, msg, severity="information")
         else:
             self.call_from_thread(log_view.write, f"[bold red]✗ {msg}[/bold red]")
