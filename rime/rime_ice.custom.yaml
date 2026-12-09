@@ -19,6 +19,9 @@ patch:
   translator/enable_correction: true
   translator/core_word_length: 4
   translator/max_word_length: 7
+  "engine/filters/@before 0": lua_filter@*demote_correction_filter
+  demote_correction_filter/exact_ahead: 6
+  demote_correction_filter/scan_window: 36
   "speller/algebra/+":
     - "derive/([qjx])ia$/$1ai/correction"
     - "derive/([wrtypsdfghklzcbnm])an$/$1na/correction"

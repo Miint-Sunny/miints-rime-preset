@@ -162,6 +162,7 @@ def default_state() -> dict:
             "contextual_suggestions": True,
             "enable_correction": True,
             "extra_typo_rules": True,
+            "demote_correction": True,
             "word_length_guard": True,
             "fuzzy": {
                 "nasal": True,
@@ -234,7 +235,13 @@ def load_state() -> dict:
 
     raw_tuning = raw.get("tuning", {})
     if isinstance(raw_tuning, dict):
-        for k in ("contextual_suggestions", "enable_correction", "extra_typo_rules", "word_length_guard"):
+        for k in (
+            "contextual_suggestions",
+            "enable_correction",
+            "extra_typo_rules",
+            "demote_correction",
+            "word_length_guard",
+        ):
             if isinstance(raw_tuning.get(k), bool):
                 base["tuning"][k] = raw_tuning[k]
         raw_fuzzy = raw_tuning.get("fuzzy", {})
@@ -371,6 +378,10 @@ def write_schema_block(state: dict) -> None:
     if tuning.get("word_length_guard", True):
         block_lines.append("  translator/core_word_length: 4")
         block_lines.append("  translator/max_word_length: 7")
+    if tuning.get("demote_correction", True):
+        block_lines.append('  "engine/filters/@before 0": lua_filter@*demote_correction_filter')
+        block_lines.append("  demote_correction_filter/exact_ahead: 6")
+        block_lines.append("  demote_correction_filter/scan_window: 36")
 
     algebra_rules = build_algebra_rules(state)
     if algebra_rules:
@@ -622,6 +633,11 @@ def _copy_local_to_cloud(repo_dir: Path) -> None:
         if src.exists():
             shutil.copy2(src, ext_dir / f"{key}.dict.yaml")
 
+    lua_src = RIME_DIR / "lua" / "demote_correction_filter.lua"
+    if lua_src.exists():
+        (cfg_dir / "lua").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(lua_src, cfg_dir / "lua" / "demote_correction_filter.lua")
+
     rime_bin = Path.home() / ".local" / "bin" / "rime"
     if rime_bin.exists():
         shutil.copy2(rime_bin, repo_dir / "cli" / "rime")
@@ -650,6 +666,11 @@ def _copy_cloud_to_local(repo_dir: Path) -> None:
         src = ext_dir / f"{key}.dict.yaml"
         if src.exists():
             shutil.copy2(src, EXTRA_DICTS_DIR / f"{key}.dict.yaml")
+
+    lua_src = cfg_dir / "lua" / "demote_correction_filter.lua"
+    if lua_src.exists():
+        (RIME_DIR / "lua").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(lua_src, RIME_DIR / "lua" / "demote_correction_filter.lua")
 
     ensure_newer_than_build(CUSTOM_YAML, "squirrel.yaml")
     ensure_newer_than_build(DEFAULT_CUSTOM_YAML, "default.yaml")
@@ -1090,6 +1111,7 @@ def handle_tuning(args: argparse.Namespace) -> None:
     print(f"上下文衔接 (contextual_suggestions): {'开' if t['contextual_suggestions'] else '关'}")
     print(f"内置邻键纠错 (enable_correction):    {'开' if t['enable_correction'] else '关'}")
     print(f"额外 6 条字母打反纠错:               {'开' if t['extra_typo_rules'] else '关'}")
+    print(f"纠错温和退让 (精确词优先前 6 位):    {'开' if t['demote_correction'] else '关'}")
     print(f"长词记忆保护 (core=4, max=7):        {'开' if t['word_length_guard'] else '关'}")
     enabled_fuzzy = [FUZZY_META[k][0] for k in FUZZY_ORDER if t["fuzzy"].get(k)]
     print(f"已开启模糊音:                        {', '.join(enabled_fuzzy) if enabled_fuzzy else '无'}")

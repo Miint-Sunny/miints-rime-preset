@@ -424,6 +424,7 @@ class RimeTuiApp(App[None]):
             self.query_one("#sw-contextual", Switch).value = t["contextual_suggestions"]
             self.query_one("#sw-correction", Switch).value = t["enable_correction"]
             self.query_one("#sw-extra-typo", Switch).value = t["extra_typo_rules"]
+            self.query_one("#sw-demote-corr", Switch).value = t["demote_correction"]
             self.query_one("#sw-word-guard", Switch).value = t["word_length_guard"]
 
             fuzzy_list = self.query_one("#fuzzy-list", SelectionList)
@@ -537,6 +538,11 @@ class RimeTuiApp(App[None]):
                                 yield Static("额外 6 条高频字母打反纠错 (/correction 低权)", classes="row-title")
                                 yield Static("自动纠正 dna→dan、qai→qia、rne→ren、qni→qin、qnu→qun、ain→ian", classes="row-sub")
                             yield Switch(value=t["extra_typo_rules"], id="sw-extra-typo")
+                        with Horizontal(classes="row"):
+                            with Vertical(classes="row-info"):
+                                yield Static("纠错温和退让（生词精确匹配优先）", classes="row-title")
+                                yield Static("精确全拼/简拼优先占前 6 位，邻键与打反纠错自动退后；真拼错时仍排第 1", classes="row-sub")
+                            yield Switch(value=t["demote_correction"], id="sw-demote-corr")
                         with Horizontal(classes="row-last"):
                             with Vertical(classes="row-info"):
                                 yield Static("长词记忆保护 (core=4, max=7)", classes="row-title")
@@ -776,6 +782,8 @@ class RimeTuiApp(App[None]):
             t["enable_correction"] = event.value
         elif sid == "sw-extra-typo":
             t["extra_typo_rules"] = event.value
+        elif sid == "sw-demote-corr":
+            t["demote_correction"] = event.value
         elif sid == "sw-word-guard":
             t["word_length_guard"] = event.value
         elif sid.startswith("sw-dict-"):

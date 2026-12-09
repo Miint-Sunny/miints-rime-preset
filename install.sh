@@ -123,12 +123,15 @@ else
 fi
 
 echo "==> 5/6 应用预设配置与复合扩展词库"
-mkdir -p "$RIME_DIR/extra_dicts"
+mkdir -p "$RIME_DIR/extra_dicts" "$RIME_DIR/lua"
 cp "$SCRIPT_DIR/rime/default.custom.yaml" "$RIME_DIR/default.custom.yaml"
 cp "$SCRIPT_DIR/rime/squirrel.custom.yaml" "$RIME_DIR/squirrel.custom.yaml"
 cp "$SCRIPT_DIR/rime/rime_ice.custom.yaml" "$RIME_DIR/rime_ice.custom.yaml"
 cp "$SCRIPT_DIR/rime/rime_ice_plus.dict.yaml" "$RIME_DIR/rime_ice_plus.dict.yaml"
 cp "$SCRIPT_DIR/rime/extra_dicts/"*.dict.yaml "$RIME_DIR/extra_dicts/"
+if [[ -d "$SCRIPT_DIR/rime/lua" ]]; then
+  cp "$SCRIPT_DIR/rime/lua/"*.lua "$RIME_DIR/lua/"
+fi
 
 if [[ ! -f "$RIME_DIR/rime-cli.json" ]]; then
   cp "$SCRIPT_DIR/rime/rime-cli.json" "$RIME_DIR/rime-cli.json"

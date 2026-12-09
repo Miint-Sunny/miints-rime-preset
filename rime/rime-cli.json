@@ -19,6 +19,7 @@
     "contextual_suggestions": true,
     "enable_correction": true,
     "extra_typo_rules": true,
+    "demote_correction": true,
     "word_length_guard": true,
     "fuzzy": {
       "nasal": true,
