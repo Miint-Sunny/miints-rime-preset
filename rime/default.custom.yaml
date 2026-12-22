@@ -10,3 +10,19 @@ patch:
   switcher/abbreviate_options: false
   menu/page_size: 6
   punctuator/digit_separator_action: commit  # 数字后输入 . , : 直接上屏，不再挂起等空格
+  # >>> rime-cli schema_list >>>
+  schema_list:
+    - schema: wanxiang
+  "switcher/save_options/+":
+    - s2t
+    - s2hk
+    - s2tw
+    - super_tips
+    - charset_filter
+    - tone_display
+    - tone_hint
+    - full_pinyin
+    - english_chinese
+    - english
+    - abbrev
+  # <<< rime-cli schema_list <<<

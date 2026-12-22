@@ -6,6 +6,7 @@ set -euo pipefail
 
 REPO_URL="https://github.com/Miint-Sunny/miints-rime-preset.git"
 RIME_ICE_ZIP_URL="https://codeload.github.com/iDvel/rime-ice/zip/refs/heads/main"
+WANXIANG_ZIP_URL="https://github.com/amzxyz/rime_wanxiang/releases/download/v18.4.1/rime-wanxiang-base.zip"
 GRAM_URL="https://github.com/amzxyz/RIME-LMDG/releases/download/LTS/wanxiang-lts-zh-hans.gram"
 
 RIME_DIR="$HOME/Library/Rime"
@@ -28,7 +29,7 @@ for arg in "$@"; do
 用法: ./install.sh [选项]
 
 选项:
-  --update     仅更新本预设配置、扩展词库与 CLI/TUI（跳过已存在的雾凇本体与语法模型下载）
+  --update     仅更新本预设配置、扩展词库与 CLI/TUI（跳过已存在的上游方案与语法模型下载）
   --caps-abc   顺手开启 macOS「使用大写锁定键切换 ABC」（defaults write -g TISRomanSwitchState -int 1）
   --skip-gram  跳过下载 382MB 万象语法模型（网络不便时使用，之后可手动补下）
   -h, --help   显示本帮助
@@ -68,7 +69,7 @@ if [[ -z "$SCRIPT_DIR" ]]; then
   SCRIPT_DIR="$TMP_WORK/preset"
 fi
 
-echo "==> 1/6 检查鼠须管 (Squirrel)"
+echo "==> 1/7 检查鼠须管 (Squirrel)"
 HAS_SQUIRREL=0
 if [[ -x "$SQUIRREL_BIN" ]]; then
   HAS_SQUIRREL=1
@@ -81,7 +82,7 @@ else
   echo "    （现在会继续为你准备好配置文件与 rime tui，装完鼠须管后重新部署即可）"
 fi
 
-echo "==> 2/6 备份现有 ~/Library/Rime"
+echo "==> 2/7 备份现有 ~/Library/Rime"
 mkdir -p "$RIME_DIR"
 if [[ -n "$(ls -A "$RIME_DIR" 2>/dev/null)" ]]; then
   BACKUP_DIR="$HOME/Library/Rime-backup-$(date +%Y%m%d-%H%M%S)"
@@ -89,7 +90,7 @@ if [[ -n "$(ls -A "$RIME_DIR" 2>/dev/null)" ]]; then
   echo "    已备份到: $BACKUP_DIR"
 fi
 
-echo "==> 3/6 安装 / 更新上游雾凇拼音 (iDvel/rime-ice)"
+echo "==> 3/7 安装 / 更新上游雾凇拼音 (iDvel/rime-ice)"
 if [[ "$UPDATE_ONLY" -eq 1 && -f "$RIME_DIR/rime_ice.schema.yaml" ]]; then
   echo "    --update 模式且已存在雾凇本体，跳过下载。"
 else
@@ -111,7 +112,29 @@ else
   fi
 fi
 
-echo "==> 4/6 下载万象语法模型 (wanxiang-lts-zh-hans.gram, ~382MB)"
+echo "==> 4/7 安装 / 更新上游万象拼音标准版 (amzxyz/rime_wanxiang v18.4.1)"
+if [[ "$UPDATE_ONLY" -eq 1 && -f "$RIME_DIR/wanxiang.schema.yaml" ]]; then
+  echo "    --update 模式且已存在万象本体，跳过下载。"
+else
+  curl -fL --progress-bar -o "$TMP_WORK/rime-wanxiang-base.zip" "$WANXIANG_ZIP_URL"
+  mkdir -p "$TMP_WORK/wanxiang"
+  ditto -xk "$TMP_WORK/rime-wanxiang-base.zip" "$TMP_WORK/wanxiang"
+  rsync -a \
+    --exclude 'AGENTS.md' \
+    --exclude 'README.md' \
+    --exclude 'default.yaml' \
+    --exclude 'weasel.yaml' \
+    --exclude 'custom/' \
+    --exclude '*.custom.yaml' \
+    --exclude '*.userdb' \
+    --exclude 'installation.yaml' \
+    --exclude 'user.yaml' \
+    --exclude 'build/' \
+    --exclude 'sync/' \
+    "$TMP_WORK/wanxiang/" "$RIME_DIR/"
+fi
+
+echo "==> 5/7 下载万象语法模型 (wanxiang-lts-zh-hans.gram, ~382MB)"
 GRAM_PATH="$RIME_DIR/wanxiang-lts-zh-hans.gram"
 if [[ "$SKIP_GRAM" -eq 1 ]]; then
   echo "    已跳过语法模型下载 (--skip-gram)。"
@@ -122,12 +145,14 @@ else
   mv "$GRAM_PATH.part" "$GRAM_PATH"
 fi
 
-echo "==> 5/6 应用预设配置与复合扩展词库"
+echo "==> 6/7 应用预设配置与复合扩展词库"
 mkdir -p "$RIME_DIR/extra_dicts" "$RIME_DIR/lua"
 cp "$SCRIPT_DIR/rime/default.custom.yaml" "$RIME_DIR/default.custom.yaml"
 cp "$SCRIPT_DIR/rime/squirrel.custom.yaml" "$RIME_DIR/squirrel.custom.yaml"
 cp "$SCRIPT_DIR/rime/rime_ice.custom.yaml" "$RIME_DIR/rime_ice.custom.yaml"
 cp "$SCRIPT_DIR/rime/rime_ice_plus.dict.yaml" "$RIME_DIR/rime_ice_plus.dict.yaml"
+cp "$SCRIPT_DIR/rime/wanxiang.custom.yaml" "$RIME_DIR/wanxiang.custom.yaml"
+cp "$SCRIPT_DIR/rime/wanxiang_plus.dict.yaml" "$RIME_DIR/wanxiang_plus.dict.yaml"
 cp "$SCRIPT_DIR/rime/extra_dicts/"*.dict.yaml "$RIME_DIR/extra_dicts/"
 if [[ -d "$SCRIPT_DIR/rime/lua" ]]; then
   cp "$SCRIPT_DIR/rime/lua/"*.lua "$RIME_DIR/lua/"
@@ -139,7 +164,7 @@ else
   echo "    保留现有 rime-cli.json（可在 rime tui 中自由微调）"
 fi
 
-echo "==> 6/6 安装 rime CLI 与现代多标签 TUI"
+echo "==> 7/7 安装 rime CLI 与现代多标签 TUI"
 mkdir -p "$BIN_DIR" "$TUI_DIR"
 cp "$SCRIPT_DIR/cli/rime" "$BIN_DIR/rime"
 chmod +x "$BIN_DIR/rime"

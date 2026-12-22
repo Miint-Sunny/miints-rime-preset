@@ -25,6 +25,9 @@ DEFAULT_CUSTOM_BACKUP = RIME_DIR / "default.custom.yaml.bak"
 SCHEMA_CUSTOM_YAML = RIME_DIR / "rime_ice.custom.yaml"
 SCHEMA_CUSTOM_BACKUP = RIME_DIR / "rime_ice.custom.yaml.bak"
 PLUS_DICT_YAML = RIME_DIR / "rime_ice_plus.dict.yaml"
+WANXIANG_CUSTOM_YAML = RIME_DIR / "wanxiang.custom.yaml"
+WANXIANG_CUSTOM_BACKUP = RIME_DIR / "wanxiang.custom.yaml.bak"
+WANXIANG_PLUS_DICT_YAML = RIME_DIR / "wanxiang_plus.dict.yaml"
 EXTRA_DICTS_DIR = RIME_DIR / "extra_dicts"
 STATE_JSON = RIME_DIR / "rime-cli.json"
 SQUIRREL_BIN = "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
@@ -40,6 +43,28 @@ APP_START_MARKER = "  # >>> rime-cli app_options >>>"
 APP_END_MARKER = "  # <<< rime-cli app_options <<<"
 SCHEMA_START_MARKER = "  # >>> rime-cli schema >>>"
 SCHEMA_END_MARKER = "  # <<< rime-cli schema <<<"
+SCHEMA_LIST_START_MARKER = "  # >>> rime-cli schema_list >>>"
+SCHEMA_LIST_END_MARKER = "  # <<< rime-cli schema_list <<<"
+
+SCHEMA_ORDER = ["wanxiang", "rime_ice"]
+SCHEMA_ALIASES = {
+    "wanxiang": "wanxiang",
+    "wx": "wanxiang",
+    "rime_ice": "rime_ice",
+    "ice": "rime_ice",
+}
+SCHEMA_LABELS = {
+    "wanxiang": "万象拼音 (标准版 Base)",
+    "rime_ice": "雾凇拼音 (原有词库 rime-ice)",
+}
+SCHEMA_SHORT_LABELS = {
+    "wanxiang": "万象拼音 (Base) + 原配语法模型",
+    "rime_ice": "雾凇拼音 + 万象语法模型",
+}
+SCHEMA_DESCRIPTIONS = {
+    "wanxiang": "带声调主词库 + 万象原配语法模型 + 内置 35+ 打反/错音词库（7/8/9/0 声调筛选）",
+    "rime_ice": "原有雾凇主词库 + 万象语法模型 + 自定义邻键/打反纠错与退让过滤",
+}
 
 CHROMIUM_BROWSER_IDS = {
     "com.google.Chrome",
@@ -88,6 +113,16 @@ BASE_IMPORT_TABLES = [
     "cn_dicts/ext",
     "cn_dicts/tencent",
     "cn_dicts/others",
+]
+
+WANXIANG_BASE_IMPORT_TABLES = [
+    "dicts/zi",
+    "dicts/jichu",
+    "dicts/cuoyin",
+    "dicts/duoyin",
+    "dicts/diming",
+    "dicts/mingren",
+    "dicts/yiren",
 ]
 
 EXTRA_TYPO_ALGEBRA = [
@@ -147,6 +182,7 @@ FUZZY_META: dict[str, tuple[str, list[str]]] = {
 
 def default_state() -> dict:
     return {
+        "schema": "wanxiang" if (RIME_DIR / "wanxiang.schema.yaml").exists() else "rime_ice",
         "no_inline": [],
         "dicts": {
             "yue_hk": True,
@@ -196,6 +232,10 @@ def load_state() -> dict:
     except (json.JSONDecodeError, OSError) as exc:
         print(f"读取 {STATE_JSON} 失败: {exc}", file=sys.stderr)
         sys.exit(1)
+
+    sc = raw.get("schema")
+    if sc in SCHEMA_ORDER:
+        base["schema"] = sc
 
     items = raw.get("no_inline", [])
     if isinstance(items, list):
@@ -310,6 +350,7 @@ def update_dict_weight(dict_key: str, weight: int) -> int:
             out_lines.append(raw)
     write_atomic(path, "\n".join(out_lines) + "\n")
     ensure_newer_than_build(path, "rime_ice_plus.table.bin")
+    ensure_newer_than_build(path, "wanxiang_plus.table.bin")
     return count
 
 
@@ -341,17 +382,152 @@ def write_plus_dict(state: dict) -> None:
     write_atomic(PLUS_DICT_YAML, "\n".join(lines) + "\n")
     ensure_newer_than_build(PLUS_DICT_YAML, "rime_ice_plus.table.bin")
 
+    if (RIME_DIR / "wanxiang.dict.yaml").exists():
+        wx_lines = [
+            "# Rime dictionary",
+            "# encoding: utf-8",
+            "# 由 ~/.local/bin/rime 生成，请用 rime tui / rime dict 修改",
+            "---",
+            "name: wanxiang_plus",
+            'version: "2026-12-20"',
+            "sort: by_weight",
+            "use_preset_vocabulary: false",
+            "import_tables:",
+        ]
+        for tbl in WANXIANG_BASE_IMPORT_TABLES:
+            wx_lines.append(f"  - {tbl}")
+        for key in DICT_ORDER:
+            if state["dicts"].get(key, True):
+                wx_lines.append(f"  - extra_dicts/{key}")
+        wx_lines.append("...")
+        write_atomic(WANXIANG_PLUS_DICT_YAML, "\n".join(wx_lines) + "\n")
+        ensure_newer_than_build(WANXIANG_PLUS_DICT_YAML, "wanxiang_plus.table.bin")
+
+
+def build_fuzzy_rules(state: dict) -> list[str]:
+    rules: list[str] = []
+    fuzzy = state["tuning"].get("fuzzy", {})
+    for fk in FUZZY_ORDER:
+        if fuzzy.get(fk, False):
+            rules.extend(FUZZY_META[fk][1])
+    return rules
+
 
 def build_algebra_rules(state: dict) -> list[str]:
     tuning = state["tuning"]
     rules: list[str] = []
     if tuning.get("extra_typo_rules", False):
         rules.extend(EXTRA_TYPO_ALGEBRA)
-    fuzzy = tuning.get("fuzzy", {})
-    for fk in FUZZY_ORDER:
-        if fuzzy.get(fk, False):
-            rules.extend(FUZZY_META[fk][1])
+    rules.extend(build_fuzzy_rules(state))
     return rules
+
+
+def write_wanxiang_schema_block(state: dict) -> None:
+    if not (RIME_DIR / "wanxiang.schema.yaml").exists():
+        return
+    if not WANXIANG_CUSTOM_YAML.exists():
+        base_tpl = (
+            "patch:\n"
+            '  "switches/@0/reset": 0\n'
+            "  punctuator/digit_separator_action: commit\n"
+            "  speller/alphabet: 'zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA1234567890`;\\'\n"
+            "  speller/initials: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA\n"
+            "  translator/dictionary: wanxiang_plus\n"
+            "  translator/user_dict: wanxiang\n"
+            "  translator/prism: wanxiang_plus\n"
+            f"{SCHEMA_START_MARKER}\n"
+            f"{SCHEMA_END_MARKER}\n"
+        )
+        write_atomic(WANXIANG_CUSTOM_YAML, base_tpl)
+
+    text = WANXIANG_CUSTOM_YAML.read_text(encoding="utf-8")
+    tuning = state["tuning"]
+    wx_page = min(state["page_size"], 6)
+    s2tw_cfg = "s2twp.json" if state["trad_standard"] == "twp" else "wanxiang_s2tw.json"
+
+    block_lines = [
+        SCHEMA_START_MARKER,
+        f"  menu/page_size: {wx_page}",
+        f"  s2tw/opencc_config: {s2tw_cfg}",
+    ]
+    if state["trad_default"] == "simp":
+        block_lines.append('  "switches/@7/reset": 0')
+    elif state["trad_default"] == "trad":
+        idx_map = {"std": 1, "hk": 2, "tw": 3, "twp": 3}
+        block_lines.append(f'  "switches/@7/reset": {idx_map.get(state["trad_standard"], 3)}')
+
+    cs = "true" if tuning.get("contextual_suggestions", True) else "false"
+    block_lines.append(f"  translator/contextual_suggestions: {cs}")
+    if tuning.get("word_length_guard", True):
+        block_lines.append("  translator/core_word_length: 4")
+        block_lines.append("  translator/max_word_length: 7")
+
+    fuzzy_rules = build_fuzzy_rules(state)
+    if fuzzy_rules:
+        block_lines.append('  "speller/algebra/+":')
+        for rule in fuzzy_rules:
+            block_lines.append(f'    - "{rule}"')
+
+    block_lines.append(SCHEMA_END_MARKER)
+    new_block = "\n".join(block_lines)
+
+    pattern = re.compile(
+        rf"^{re.escape(SCHEMA_START_MARKER)}\n.*?^{re.escape(SCHEMA_END_MARKER)}",
+        re.MULTILINE | re.DOTALL,
+    )
+    if pattern.search(text):
+        updated = pattern.sub(lambda _: new_block, text, count=1)
+    else:
+        sep = "" if text.endswith("\n") else "\n"
+        updated = text + sep + new_block + "\n"
+
+    write_atomic(WANXIANG_CUSTOM_YAML, updated, backup=WANXIANG_CUSTOM_BACKUP)
+    ensure_newer_than_build(WANXIANG_CUSTOM_YAML, "wanxiang.schema.yaml")
+
+
+def write_schema_list(state: dict) -> None:
+    if not DEFAULT_CUSTOM_YAML.exists():
+        print(f"找不到配置文件: {DEFAULT_CUSTOM_YAML}", file=sys.stderr)
+        sys.exit(1)
+    active = state.get("schema", "rime_ice")
+    if active not in SCHEMA_ORDER:
+        active = "rime_ice"
+    if active == "wanxiang" and not (RIME_DIR / "wanxiang.schema.yaml").exists():
+        print("未检测到 wanxiang.schema.yaml，无法切换到万象拼音。", file=sys.stderr)
+        sys.exit(1)
+
+    text = DEFAULT_CUSTOM_YAML.read_text(encoding="utf-8")
+    block_lines = [
+        SCHEMA_LIST_START_MARKER,
+        "  schema_list:",
+        f"    - schema: {active}",
+        '  "switcher/save_options/+":',
+        "    - s2t",
+        "    - s2hk",
+        "    - s2tw",
+        "    - super_tips",
+        "    - charset_filter",
+        "    - tone_display",
+        "    - tone_hint",
+        "    - full_pinyin",
+        "    - english_chinese",
+        "    - english",
+        "    - abbrev",
+        SCHEMA_LIST_END_MARKER,
+    ]
+    new_block = "\n".join(block_lines)
+    pattern = re.compile(
+        rf"^{re.escape(SCHEMA_LIST_START_MARKER)}\n.*?^{re.escape(SCHEMA_LIST_END_MARKER)}",
+        re.MULTILINE | re.DOTALL,
+    )
+    if pattern.search(text):
+        updated = pattern.sub(lambda _: new_block, text, count=1)
+    else:
+        sep = "" if text.endswith("\n") else "\n"
+        updated = text + sep + new_block + "\n"
+
+    write_atomic(DEFAULT_CUSTOM_YAML, updated, backup=DEFAULT_CUSTOM_BACKUP)
+    ensure_newer_than_build(DEFAULT_CUSTOM_YAML, "default.yaml")
 
 
 def write_schema_block(state: dict) -> None:
@@ -404,6 +580,7 @@ def write_schema_block(state: dict) -> None:
 
     write_atomic(SCHEMA_CUSTOM_YAML, updated, backup=SCHEMA_CUSTOM_BACKUP)
     ensure_newer_than_build(SCHEMA_CUSTOM_YAML, "rime_ice.schema.yaml")
+    write_wanxiang_schema_block(state)
 
 
 def write_page_size(state: dict) -> None:
@@ -621,6 +798,8 @@ def _copy_local_to_cloud(repo_dir: Path) -> None:
         "squirrel.custom.yaml",
         "rime_ice.custom.yaml",
         "rime_ice_plus.dict.yaml",
+        "wanxiang.custom.yaml",
+        "wanxiang_plus.dict.yaml",
         "rime-cli.json",
         "custom_phrase.txt",
     ):
@@ -655,6 +834,8 @@ def _copy_cloud_to_local(repo_dir: Path) -> None:
         "squirrel.custom.yaml",
         "rime_ice.custom.yaml",
         "rime_ice_plus.dict.yaml",
+        "wanxiang.custom.yaml",
+        "wanxiang_plus.dict.yaml",
         "rime-cli.json",
         "custom_phrase.txt",
     ):
@@ -676,6 +857,8 @@ def _copy_cloud_to_local(repo_dir: Path) -> None:
     ensure_newer_than_build(DEFAULT_CUSTOM_YAML, "default.yaml")
     ensure_newer_than_build(SCHEMA_CUSTOM_YAML, "rime_ice.schema.yaml")
     ensure_newer_than_build(PLUS_DICT_YAML, "rime_ice_plus.table.bin")
+    ensure_newer_than_build(WANXIANG_CUSTOM_YAML, "wanxiang.schema.yaml")
+    ensure_newer_than_build(WANXIANG_PLUS_DICT_YAML, "wanxiang_plus.table.bin")
 
     if (repo_dir / "cli" / "rime").exists():
         dst = Path.home() / ".local" / "bin" / "rime"
@@ -886,6 +1069,7 @@ def apply_full_state(
     write_plus_dict(state)
     write_schema_block(state)
     write_page_size(state)
+    write_schema_list(state)
     if border_height is not None:
         write_border_height(border_height)
     if update_inline:
@@ -1064,16 +1248,45 @@ def handle_trad(args: argparse.Namespace, trad_parser: argparse.ArgumentParser) 
     deploy()
 
 
+def handle_schema(args: argparse.Namespace) -> None:
+    state = load_state()
+    if args.name is None:
+        cur = state.get("schema", "rime_ice")
+        print(f"当前输入方案: {cur} ({SCHEMA_LABELS[cur]})")
+        print("可选方案:")
+        for key in SCHEMA_ORDER:
+            mark = "*" if key == cur else " "
+            installed = (RIME_DIR / f"{key}.schema.yaml").exists()
+            inst_str = "" if installed else " [未安装]"
+            print(f"  {mark} {key:10s}  {SCHEMA_LABELS[key]}{inst_str}")
+            print(f"               {SCHEMA_DESCRIPTIONS[key]}")
+        return
+
+    target = SCHEMA_ALIASES[args.name]
+    if not (RIME_DIR / f"{target}.schema.yaml").exists():
+        print(f"找不到方案文件: {RIME_DIR / f'{target}.schema.yaml'}", file=sys.stderr)
+        sys.exit(1)
+    state["schema"] = target
+    ok, msg = apply_full_state(state, do_deploy=False)
+    if not ok:
+        print(msg, file=sys.stderr)
+        sys.exit(1)
+    print(f"已切换输入方案与主词库为: {target} ({SCHEMA_LABELS[target]})")
+    deploy()
+
+
 def handle_page(args: argparse.Namespace, page_parser: argparse.ArgumentParser) -> None:
     state = load_state()
     if args.size is None:
-        print(f"当前每页候选数: {state['page_size']}")
+        note = "（万象方案因 7/8/9/0 用于声调，自动上限为 6）" if state.get("schema") == "wanxiang" and state["page_size"] > 6 else ""
+        print(f"当前每页候选数: {state['page_size']}{note}")
         return
     if not (4 <= args.size <= 9):
         page_parser.error(f"每页候选数范围必须是 4 到 9，收到: {args.size}")
     state["page_size"] = args.size
     save_state(state)
     write_page_size(state)
+    write_wanxiang_schema_block(state)
     print(f"已将每页候选数设为: {args.size}")
     deploy()
 
@@ -1174,6 +1387,9 @@ def build_parser() -> tuple[
 ]:
     examples = """示例:
   rime tui                             # 打开现代交互式多标签设置面板
+  rime schema                          # 查看当前输入方案与主词库（万象 / 雾凇）
+  rime schema wanxiang                 # 切换到万象拼音（标准版）
+  rime schema rime_ice                 # 切回雾凇拼音（原有词库）
   rime tuning                          # 查看纠错、上下文衔接与模糊音状态
   rime dict                            # 查看扩展词库开关、权重与条目数
   rime dict moegirl weight 5           # 调整萌娘词库权重并部署
@@ -1197,9 +1413,26 @@ def build_parser() -> tuple[
     tui_parser = subparsers.add_parser(
         "tui",
         help="打开现代全屏多标签交互式设置面板（支持鼠标与键盘）",
-        description="基于 Textual 的多标签设置面板，可调整常规外观、纠错模糊音、词库权重、应用行内列表与双机同步。",
+        description="基于 Textual 的多标签设置面板，可切换万象/雾凇方案、调整常规外观、纠错模糊音、词库权重、应用行内列表与双机同步。",
     )
     tui_parser.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
+
+    schema_parser = subparsers.add_parser(
+        "schema",
+        help="查看或切换主输入方案与主词库 (wanxiang / rime_ice)",
+        description="在万象拼音标准版 (wanxiang) 与原有雾凇拼音词库 (rime_ice) 之间一键切换，两套 userdb 词频互不覆盖。",
+        epilog="""示例:
+  rime schema
+  rime schema wanxiang
+  rime schema rime_ice""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    schema_parser.add_argument(
+        "name",
+        nargs="?",
+        choices=list(SCHEMA_ALIASES.keys()),
+        help="wanxiang (或 wx) / rime_ice (或 ice)",
+    )
 
     tuning_parser = subparsers.add_parser(
         "tuning",
@@ -1322,6 +1555,8 @@ def main() -> None:
     args = parser.parse_args(argv)
     if args.command == "tui":
         handle_tui(args)
+    elif args.command == "schema":
+        handle_schema(args)
     elif args.command == "tuning":
         handle_tuning(args)
     elif args.command == "dict":

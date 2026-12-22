@@ -1,0 +1,23 @@
+patch:
+  "switches/@0/reset": 0          # 每次都从中文模式开始，防止卡在英文态
+  punctuator/digit_separator_action: commit  # 数字后输入 . , : 直接上屏
+  speller/alphabet: 'zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA1234567890`;\'
+  speller/initials: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  translator/dictionary: wanxiang_plus
+  translator/user_dict: wanxiang
+  translator/prism: wanxiang_plus
+  # >>> rime-cli schema >>>
+  menu/page_size: 6
+  s2tw/opencc_config: s2twp.json
+  "switches/@7/reset": 0
+  translator/contextual_suggestions: true
+  translator/core_word_length: 4
+  translator/max_word_length: 7
+  "speller/algebra/+":
+    - "fuzz/ang$/an/"
+    - "fuzz/an$/ang/"
+    - "fuzz/eng$/en/"
+    - "fuzz/en$/eng/"
+    - "fuzz/in$/ing/"
+    - "fuzz/ing$/in/"
+  # <<< rime-cli schema <<<

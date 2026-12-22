@@ -1,0 +1,21 @@
+# Rime dictionary
+# encoding: utf-8
+# 由 ~/.local/bin/rime 生成，请用 rime tui / rime dict 修改
+---
+name: wanxiang_plus
+version: "2026-12-20"
+sort: by_weight
+use_preset_vocabulary: false
+import_tables:
+  - dicts/zi
+  - dicts/jichu
+  - dicts/cuoyin
+  - dicts/duoyin
+  - dicts/diming
+  - dicts/mingren
+  - dicts/yiren
+  - extra_dicts/yue_hk
+  - extra_dicts/tw
+  - extra_dicts/moegirl
+  - extra_dicts/acg
+...

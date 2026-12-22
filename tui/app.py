@@ -404,9 +404,30 @@ class RimeTuiApp(App[None]):
         if len(self.undo_stack) > 50:
             self.undo_stack.pop(0)
 
+    def _host_pill_text(self) -> str:
+        host = socket.gethostname().split(".")[0]
+        peer_str = f"对端: {self.peer_host}" if self.peer_host else "未配置对端 SSH"
+        sc = self.state.get("schema", "rime_ice")
+        sc_label = core.SCHEMA_SHORT_LABELS.get(sc, sc)
+        return f"{host} · {sc_label} · {peer_str}"
+
+    def _page_hint_text(self) -> str:
+        if self.state.get("schema") == "wanxiang":
+            return "支持 4–9 个（万象方案因 7/8/9/0 用于声调，自动上限为 6），按 - / = 翻页"
+        return "支持 4–9 个，按 - / = 翻页"
+
+    def _refresh_schema_labels(self) -> None:
+        self.query_one("#host-pill", Static).update(self._host_pill_text())
+        self.query_one("#sub-page-size", Static).update(self._page_hint_text())
+
     def _sync_widgets_from_state(self) -> None:
         self._suppress_events = True
         try:
+            cur_schema = self.state.get("schema", "rime_ice")
+            for key in core.SCHEMA_ORDER:
+                self.query_one(f"#rb-schema-{key}", RadioButton).value = (cur_schema == key)
+            self._refresh_schema_labels()
+
             self.query_one("#val-page", Static).update(str(self.state["page_size"]))
             self.query_one("#val-height", Static).update(str(self.border_height))
 
@@ -464,11 +485,9 @@ class RimeTuiApp(App[None]):
             pill.set_classes("clean")
 
     def compose(self) -> ComposeResult:
-        host = socket.gethostname().split(".")[0]
-        peer_str = f"对端: {self.peer_host}" if self.peer_host else "未配置对端 SSH"
         with Horizontal(id="topbar"):
             yield Static("◈ Rime Console", id="brand")
-            yield Static(f"{host} · 雾凇拼音 + 万象语法模型 · {peer_str}", id="host-pill")
+            yield Static(self._host_pill_text(), id="host-pill")
             yield Static("✓ 已保存", id="dirty-pill", classes="clean")
 
         with TabbedContent(initial="tab-general", id="tabs"):
@@ -476,11 +495,29 @@ class RimeTuiApp(App[None]):
             with TabPane("1 常规与简繁", id="tab-general"):
                 with VerticalScroll():
                     with Container(classes="card"):
+                        yield Static("主方案与词库切换（按 Ctrl+S 保存并重新部署生效）", classes="card-title")
+                        cur_schema = self.state.get("schema", "rime_ice")
+                        with RadioSet(id="radio-schema"):
+                            for key in core.SCHEMA_ORDER:
+                                installed = (core.RIME_DIR / f"{key}.schema.yaml").exists()
+                                suffix = "" if installed else " [未安装]"
+                                yield RadioButton(
+                                    f"{core.SCHEMA_LABELS[key]}{suffix}  —  {core.SCHEMA_DESCRIPTIONS[key]}",
+                                    value=(cur_schema == key),
+                                    id=f"rb-schema-{key}",
+                                    disabled=(not installed),
+                                )
+                        yield Static(
+                            "两套方案各自保留独立词频库（wanxiang.userdb / rime_ice.userdb），扩展词库与外观/简繁配置共用。",
+                            classes="hint",
+                        )
+
+                    with Container(classes="card"):
                         yield Static("外观与候选条", classes="card-title")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):
                                 yield Static("每页候选词数量", classes="row-title")
-                                yield Static("支持 4–9 个，按 - / = 翻页", classes="row-sub")
+                                yield Static(self._page_hint_text(), id="sub-page-size", classes="row-sub")
                             with Horizontal(classes="stepper"):
                                 yield Button("−", id="btn-page-dec", classes="step-btn", compact=True)
                                 yield Static(str(self.state["page_size"]), id="val-page", classes="step-val")
@@ -530,17 +567,17 @@ class RimeTuiApp(App[None]):
                             yield Switch(value=t["contextual_suggestions"], id="sw-contextual")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):
-                                yield Static("内置邻键与编辑距离纠错 (enable_correction)", classes="row-title")
-                                yield Static("容忍 QWERTY 同行左右误触与漏打/多打 1 个字母", classes="row-sub")
+                                yield Static("内置邻键与编辑距离纠错 (enable_correction · 仅雾凇)", classes="row-title")
+                                yield Static("容忍 QWERTY 同行左右误触与漏打/多打 1 个字母（万象自带 35+ 打反与错音词库）", classes="row-sub")
                             yield Switch(value=t["enable_correction"], id="sw-correction")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):
-                                yield Static("额外 6 条高频字母打反纠错 (/correction 低权)", classes="row-title")
+                                yield Static("额外 6 条高频字母打反纠错 (/correction 低权 · 仅雾凇)", classes="row-title")
                                 yield Static("自动纠正 dna→dan、qai→qia、rne→ren、qni→qin、qnu→qun、ain→ian", classes="row-sub")
                             yield Switch(value=t["extra_typo_rules"], id="sw-extra-typo")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):
-                                yield Static("纠错温和退让（生词精确匹配优先）", classes="row-title")
+                                yield Static("纠错温和退让（生词精确匹配优先 · 仅雾凇）", classes="row-title")
                                 yield Static("精确全拼/简拼优先占前 6 位，邻键与打反纠错自动退后；真拼错时仍排第 1", classes="row-sub")
                             yield Switch(value=t["demote_correction"], id="sw-demote-corr")
                         with Horizontal(classes="row-last"):
@@ -746,6 +783,18 @@ class RimeTuiApp(App[None]):
             self.border_height += 1
             self.query_one("#val-height", Static).update(str(self.border_height))
             self.refresh_dirty_pill()
+
+    @on(RadioSet.Changed, "#radio-schema")
+    def _schema_changed(self, event: RadioSet.Changed) -> None:
+        if self._suppress_events:
+            return
+        if event.pressed and event.pressed.id and event.pressed.id.startswith("rb-schema-"):
+            val = event.pressed.id.removeprefix("rb-schema-")
+            if val != self.state.get("schema"):
+                self._push_undo()
+                self.state["schema"] = val
+                self._refresh_schema_labels()
+                self.refresh_dirty_pill()
 
     @on(RadioSet.Changed, "#radio-trad-std")
     def _trad_std_changed(self, event: RadioSet.Changed) -> None:
@@ -1035,6 +1084,14 @@ async def _run_selftest() -> None:
             await pilot.pause()
             assert app.query_one("#tabs", TabbedContent).active == tab_id
 
+        # Test schema toggle on Tab 1
+        orig_schema = app.state["schema"]
+        other_schema = "rime_ice" if orig_schema == "wanxiang" else "wanxiang"
+        await pilot.click(f"#rb-schema-{other_schema}")
+        await pilot.pause()
+        assert app.state["schema"] == other_schema
+        assert app.is_dirty()
+
         # Test stepper on Tab 1 (verify compact 1-line height too)
         assert app.query_one("#btn-page-inc").region.height == 1
         assert app.query_one("#val-page").region.height == 1
@@ -1078,6 +1135,7 @@ async def _run_selftest() -> None:
         await pilot.pause()
         assert not app.is_dirty()
         assert app.state["page_size"] == orig_ps
+        assert app.state["schema"] == orig_schema
 
         # Make dirty again, test quit modal (q) and cancel, then force quit (Ctrl+W)
         await pilot.press("1")
