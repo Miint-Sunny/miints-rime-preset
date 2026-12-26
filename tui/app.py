@@ -587,7 +587,7 @@ class RimeTuiApp(App[None]):
                             yield Switch(value=t["word_length_guard"], id="sw-word-guard")
 
                     with Container(classes="card"):
-                        yield Static("模糊音（低权 fuzz 模式：仅词组生效、不污染单字、不与邻键纠错叠加）", classes="card-title")
+                        yield Static("模糊音（低权 fuzz 模式：降低模糊候选优先级，an↔ang 已排除 ian/uan 互串）", classes="card-title")
                         fuzzy_items = [
                             Selection(core.FUZZY_META[fk][0], fk, t["fuzzy"].get(fk, False))
                             for fk in core.FUZZY_ORDER

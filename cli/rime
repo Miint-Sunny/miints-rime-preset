@@ -148,10 +148,12 @@ WANXIANG_EXTRA_TYPO_ALGEBRA = [
 FUZZY_ORDER = ["nasal", "retroflex", "nl", "fh", "iang_uang"]
 FUZZY_META: dict[str, tuple[str, list[str]]] = {
     "nasal": (
-        "前后鼻音 (an↔ang / en↔eng / in↔ing)",
+        "前后鼻音 (an↔ang / en↔eng / in↔ing，不含 ian/uan)",
         [
-            "fuzz/ang$/an/",
-            "fuzz/an$/ang/",
+            "fuzz/([^iu])ang$/$1an/",
+            "fuzz/^ang$/an/",
+            "fuzz/([^iu])an$/$1ang/",
+            "fuzz/^an$/ang/",
             "fuzz/eng$/en/",
             "fuzz/en$/eng/",
             "fuzz/in$/ing/",
