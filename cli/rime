@@ -128,10 +128,21 @@ WANXIANG_BASE_IMPORT_TABLES = [
 EXTRA_TYPO_ALGEBRA = [
     "derive/([qjx])ia$/$1ai/correction",
     "derive/([wrtypsdfghklzcbnm])an$/$1na/correction",
-    "derive/([wrpsdfghklzcbnm])en$/$1ne/correction",
+    "derive/([wrtypsdfghklzcbnm])en$/$1ne/correction",
     "derive/([qypjlxbnm])in$/$1ni/correction",
     "derive/([qrtysdghjklzxc])un$/$1nu/correction",
     "derive/([qtpdjlxbnm])ian$/$1ain/correction",
+    "derive/([dtlngkhjqxrzcs])uan$/$1una/correction",
+    "derive/([dtlngkhjqxrzcs])uan$/$1aun/correction",
+]
+
+WANXIANG_EXTRA_TYPO_ALGEBRA = [
+    "derive/([wrtypsdfghklzcbnm])an$/$1na/correction",
+    "derive/([wrtypsdfghklzcbnm])en$/$1ne/correction",
+    "derive/([qypjlxbnm])in$/$1ni/correction",
+    "derive/([qtpdjlxbnm])ian$/$1ain/correction",
+    "derive/([dtlngkhjqxrzcs])uan$/$1una/correction",
+    "derive/([dtlngkhjqxrzcs])uan$/$1aun/correction",
 ]
 
 FUZZY_ORDER = ["nasal", "retroflex", "nl", "fh", "iang_uang"]
@@ -462,10 +473,13 @@ def write_wanxiang_schema_block(state: dict) -> None:
         block_lines.append("  translator/core_word_length: 4")
         block_lines.append("  translator/max_word_length: 7")
 
-    fuzzy_rules = build_fuzzy_rules(state)
-    if fuzzy_rules:
+    wx_algebra_rules: list[str] = []
+    if tuning.get("extra_typo_rules", False):
+        wx_algebra_rules.extend(WANXIANG_EXTRA_TYPO_ALGEBRA)
+    wx_algebra_rules.extend(build_fuzzy_rules(state))
+    if wx_algebra_rules:
         block_lines.append('  "speller/algebra/+":')
-        for rule in fuzzy_rules:
+        for rule in wx_algebra_rules:
             block_lines.append(f'    - "{rule}"')
 
     block_lines.append(SCHEMA_END_MARKER)
@@ -802,6 +816,7 @@ def _copy_local_to_cloud(repo_dir: Path) -> None:
         "wanxiang_plus.dict.yaml",
         "rime-cli.json",
         "custom_phrase.txt",
+        "custom_phrase.dict.yaml",
     ):
         src = RIME_DIR / fname
         if src.exists():
@@ -838,6 +853,7 @@ def _copy_cloud_to_local(repo_dir: Path) -> None:
         "wanxiang_plus.dict.yaml",
         "rime-cli.json",
         "custom_phrase.txt",
+        "custom_phrase.dict.yaml",
     ):
         src = cfg_dir / fname
         if src.exists():
@@ -859,6 +875,7 @@ def _copy_cloud_to_local(repo_dir: Path) -> None:
     ensure_newer_than_build(PLUS_DICT_YAML, "rime_ice_plus.table.bin")
     ensure_newer_than_build(WANXIANG_CUSTOM_YAML, "wanxiang.schema.yaml")
     ensure_newer_than_build(WANXIANG_PLUS_DICT_YAML, "wanxiang_plus.table.bin")
+    ensure_newer_than_build(RIME_DIR / "custom_phrase.dict.yaml", "custom_phrase.table.bin")
 
     if (repo_dir / "cli" / "rime").exists():
         dst = Path.home() / ".local" / "bin" / "rime"

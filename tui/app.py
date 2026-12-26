@@ -572,8 +572,8 @@ class RimeTuiApp(App[None]):
                             yield Switch(value=t["enable_correction"], id="sw-correction")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):
-                                yield Static("额外 6 条高频字母打反纠错 (/correction 低权 · 仅雾凇)", classes="row-title")
-                                yield Static("自动纠正 dna→dan、qai→qia、rne→ren、qni→qin、qnu→qun、ain→ian", classes="row-sub")
+                                yield Static("额外高频字母打反纠错 (/correction 低权)", classes="row-title")
+                                yield Static("补齐 an↔na、en↔ne、in↔ni、ian↔ain、uan↔una/aun 等打反，减少长句中断", classes="row-sub")
                             yield Switch(value=t["extra_typo_rules"], id="sw-extra-typo")
                         with Horizontal(classes="row"):
                             with Vertical(classes="row-info"):

@@ -25,10 +25,12 @@ patch:
   "speller/algebra/+":
     - "derive/([qjx])ia$/$1ai/correction"
     - "derive/([wrtypsdfghklzcbnm])an$/$1na/correction"
-    - "derive/([wrpsdfghklzcbnm])en$/$1ne/correction"
+    - "derive/([wrtypsdfghklzcbnm])en$/$1ne/correction"
     - "derive/([qypjlxbnm])in$/$1ni/correction"
     - "derive/([qrtysdghjklzxc])un$/$1nu/correction"
     - "derive/([qtpdjlxbnm])ian$/$1ain/correction"
+    - "derive/([dtlngkhjqxrzcs])uan$/$1una/correction"
+    - "derive/([dtlngkhjqxrzcs])uan$/$1aun/correction"
     - "fuzz/ang$/an/"
     - "fuzz/an$/ang/"
     - "fuzz/eng$/en/"
